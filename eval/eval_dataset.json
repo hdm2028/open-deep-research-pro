@@ -1,0 +1,400 @@
+{
+  "version": "odr-pro-v1",
+  "total": 30,
+  "items": [
+    {
+      "id": "KB-01",
+      "category": "local_multihop",
+      "query": "在 LangGraph 长程多 Agent 系统中，如果节点在调用外部搜索或写单后、Checkpoint 落盘前发生进程崩溃，会出现什么问题？请结合状态持久化与服务端幂等缓存机制给出完整解决方案与锁粒度设计。",
+      "must_cite_local_docs": [
+        "01_langgraph_state_and_checkpointing.md",
+        "08_fastapi_sse_and_idempotent_recovery.md"
+      ],
+      "expected_key_points": [
+        "LangGraph Checkpointer 在节点返回后才落盘，崩溃恢复会触发 At-Least-Once 节点重放导致重复扣费或重复写入",
+        "读型工具通过 sha256(thread_id + node/tool + canonical_args) 落盘幂等缓存实现零重复扣费",
+        "写型工具需将业务写入与回执置于同一数据库事务中",
+        "并发锁拆分为会话顺序锁、干预/接管锁与 Checkpoint 持久化锁，不包裹长耗时 I/O"
+      ]
+    },
+    {
+      "id": "KB-02",
+      "category": "local_multihop",
+      "query": "为什么在多证据组合型深度研究任务中，引入 Cross-Encoder 重排有时反而比纯 Dense+BM25 RRF 融合表现更差？请说明 RRF 融合参数、退化根因以及配套分块策略。",
+      "must_cite_local_docs": [
+        "02_hybrid_retrieval_and_reranking.md"
+      ],
+      "expected_key_points": [
+        "RRF 推荐公式及默认参数 k=60、w_dense=0.6、w_bm25=0.4，避免量纲不一致",
+        "Cross-Encoder 逐条独立打分会把同一文档相似切片挤进 Top-5，破坏多证据互补性",
+        "存在 512-token 截断丢结论表及 450-900ms 延迟惩罚",
+        "Markdown 文档推荐标题层级感知分块（350-600 字符、重叠 60-80 字符）并加 Contextual Header 前缀"
+      ]
+    },
+    {
+      "id": "KB-03",
+      "category": "local_multihop",
+      "query": "如何同时解决长程 Deep Research 中的上下文退化（Context Rot）、重复检索风暴与长尾 Token 膨胀？请综合 Context 治理、跨子 Agent 去重与早停策略设计完整方案。",
+      "must_cite_local_docs": [
+        "03_context_engineering_and_token_budget.md",
+        "06_multi_agent_coordination_and_dedup.md"
+      ],
+      "expected_key_points": [
+        "指出上下文毒化、干扰、冲突、重复冗余膨胀四类退化",
+        "跨子 Agent 引入 QueryDedupRegistry（精确归一化 + Jaccard≥0.72 或 Cosine≥0.88 去重）",
+        "采用双轨 Token/工具预算控制（剩余<15%强制收敛）与基于净增去重证据的信息增益早停（连续2轮<1即早停）",
+        "配合两级信号量限流与单子 Agent 超时兜底防止木桶效应"
+      ]
+    },
+    {
+      "id": "KB-04",
+      "category": "local_multihop",
+      "query": "常规多 Agent 深度研究报告为什么容易出现引用幻觉？请结合全局 Evidence Store 设计与两阶段引用审计机制说明如何系统性根治。",
+      "must_cite_local_docs": [
+        "04_evidence_store_and_citation_verification.md",
+        "07_agent_evaluation_methodology.md"
+      ],
+      "expected_key_points": [
+        "三类引用幻觉：编号漂移（ID Drift）、URL 捏造/截断、无据断言",
+        "全局 Evidence Store 通过 URL 去跟踪参数规范化与正文哈希去重，统一分配不可变全局编号 E1..En",
+        "两阶段审计：先用 0 Token 程序化正则校验合法引用率与幻觉引用数，再用 Judge 核查证据忠实度（SUPPORTED/PARTIAL/CONTRADICTED）",
+        "发现幻觉引用时触发最多 1 次定向修复重写"
+      ]
+    },
+    {
+      "id": "KB-05",
+      "category": "local_multihop",
+      "query": "在个性化 Agent 的三层长期记忆体系中，为什么会出现“问它记得，用它就忘”的知行差距？读链路有哪些关键优化手段可以同时提升隐式应用率并控制检索成本？",
+      "must_cite_local_docs": [
+        "05_long_term_memory_three_layer_architecture.md"
+      ],
+      "expected_key_points": [
+        "区分显式回忆（DQA）与隐式应用（SMR）两类探针",
+        "消除语种路由对记忆库的二次冗余检索",
+        "核心画像常驻注入并豁免字面过滤、补齐双语安全词表，防止隐式提问漏召过敏约束",
+        "双阈值状态裁决（<0.20硬淘汰、0.20-0.65软降权标历史参考）与回复侧格式/安全护栏透传"
+      ]
+    },
+    {
+      "id": "KB-06",
+      "category": "local_multihop",
+      "query": "把原生 open_deep_research 改造为基于 DeepSeek API 的低成本生产引擎时，需要踩平哪些适配坑点？如何兼顾模型分层路由与 Context Caching 降本？",
+      "must_cite_local_docs": [
+        "10_deepseek_model_adaptation_and_cost.md",
+        "09_mcp_and_tool_calling_reliability.md"
+      ],
+      "expected_key_points": [
+        "扩展 utils.py 的 get_api_key_for_model 识别 deepseek: 并补全 MODEL_TOKEN_LIMITS 上下文窗口",
+        "Structured Output 优先使用 function_calling 或 JSON+Pydantic 校验以保证兼容稳定",
+        "保持 System Prompt、工具定义与常驻前缀字节级稳定以最大化 DeepSeek 前缀缓存折扣（降本 40%-60%）",
+        "修复 researcher_tools 直接索引 tools_by_name 导致未注册工具 KeyError 崩溃的风险"
+      ]
+    },
+    {
+      "id": "KB-07",
+      "category": "local_multihop",
+      "query": "面向超百项技能的复杂 Agent，如何通过渐进式加载与职责解耦解决上下文膨胀？这与长程研究中的渐进披露理念有哪些共通之处？",
+      "must_cite_local_docs": [
+        "11_skill_progressive_loading_and_routing.md",
+        "03_context_engineering_and_token_budget.md"
+      ],
+      "expected_key_points": [
+        "三层渐进加载：路由摘要层（含双语触发词与反例禁用边界）→ 主文档按需加载 → 确定性脚本下沉 + 失败即停",
+        "明确 Rules（全局红线）/ Skills（流程 SOP）/ Tools（原子能力）三者边界，典型指令可精简 60%+",
+        "与长程研究的索引层/结构化笔记层/原文 Evidence Store 分层思想一致，避免大体积原始文本常驻主上下文"
+      ]
+    },
+    {
+      "id": "KB-08",
+      "category": "local_multihop",
+      "query": "如何准确度量并行多 Agent 系统的端到端真实耗时与各阶段 Token 成本，并构建科学的 Baseline vs 优化版对比评测？",
+      "must_cite_local_docs": [
+        "12_trace_observability_and_root_cause_analysis.md",
+        "07_agent_evaluation_methodology.md"
+      ],
+      "expected_key_points": [
+        "以 (trace_id, task_id, message_id) 串联链路，缺日志保留 null 不填 0，去重重试上报",
+        "用时间区间合并算法（Interval Merging）区分真实 Wall-Clock 耗时与累计计算耗时",
+        "建立五层评测漏斗（Routing/Retrieval/Tool/Citation/E2E）与规则+Rubric Judge 混合打分",
+        "控制变量对比并报告配对翻转（Fail→Pass vs Pass→Fail）及 McNemar 精确检验"
+      ]
+    },
+    {
+      "id": "KB-09",
+      "category": "local_multihop",
+      "query": "在生产级 FastAPI + SSE 长程研究服务中，如何保证客户端断线重连后不丢进度、并行子图不因单点失败雪崩，并防止 MCP 工具接入引发崩溃？",
+      "must_cite_local_docs": [
+        "08_fastapi_sse_and_idempotent_recovery.md",
+        "01_langgraph_state_and_checkpointing.md",
+        "09_mcp_and_tool_calling_reliability.md"
+      ],
+      "expected_key_points": [
+        "服务端持久化带单调递增 event_id 的事件流，重连凭 Last-Event-ID 重放缺失事件再挂载实时流",
+        "LangGraph Checkpointer（AsyncSqliteSaver/AsyncPostgresSaver）持久化状态并配合 asyncio.gather(..., return_exceptions=True) 隔离单子任务失败",
+        "MCP 工具做命名冲突校验、按需筛选防 Schema 膨胀、连接超时隔离与结构化 TOOL_UNAVAILABLE 兜底"
+      ]
+    },
+    {
+      "id": "KB-10",
+      "category": "local_multihop",
+      "query": "如果一个研究任务同时依赖长期用户画像约束（如仅输出4条以内摘要、禁用某些来源）与多子 Agent 并行检索，请综合记忆护栏与多 Agent 架构分析最容易失守的环节及防御措施。",
+      "must_cite_local_docs": [
+        "05_long_term_memory_three_layer_architecture.md",
+        "04_evidence_store_and_citation_verification.md",
+        "03_context_engineering_and_token_budget.md"
+      ],
+      "expected_key_points": [
+        "失守点1：检索阶段未常驻注入核心约束导致子 Agent 搜错方向或违反禁忌",
+        "失守点2：最终报告生成节点看不到用户格式护栏，默认长文风格覆盖条数/结构要求",
+        "失守点3：多源证据合并发生编号漂移或时效冲突，未对过期/存疑信息做软降权标签",
+        "防御：核心约束常驻 + 最终写手独立透传硬护栏 + Evidence Store 统一编号与程序化格式/引用校验"
+      ]
+    },
+    {
+      "id": "HYB-01",
+      "category": "hybrid_research",
+      "query": "结合本地架构规范与最新开源社区动态，对比 LangGraph、CrewAI 和 AutoGen 在多 Agent 状态持久化（Checkpointing）与并发容错上的架构差异及选型建议。",
+      "must_cite_local_docs": [
+        "01_langgraph_state_and_checkpointing.md",
+        "06_multi_agent_coordination_and_dedup.md"
+      ],
+      "expected_key_points": [
+        "结合本地规范说明 LangGraph Checkpointer 节点后落盘语义与并行 gather 容错要求",
+        "结合外部最新资料对比 CrewAI 与 AutoGen 的状态管理/恢复机制",
+        "给出不同并发规模与长程任务下的清晰选型建议与出处引用"
+      ]
+    },
+    {
+      "id": "HYB-02",
+      "category": "hybrid_research",
+      "query": "结合本地混合检索实测经验与当前主流开源嵌入/重排模型（如 BGE-M3、Qwen3-Embedding、Jina Reranker），设计一套适合技术文档 Deep Research 的多源检索与消融评测方案。",
+      "must_cite_local_docs": [
+        "02_hybrid_retrieval_and_reranking.md",
+        "07_agent_evaluation_methodology.md"
+      ],
+      "expected_key_points": [
+        "结合本地 RRF 参数、标题感知分块与 Cross-Encoder 多证据退化边界",
+        "对比外部最新主流双语 Embedding/Reranker 模型特性与上下文长度",
+        "给出同候选池消融实验设计及 All-Evidence Recall 指标"
+      ]
+    },
+    {
+      "id": "HYB-03",
+      "category": "hybrid_research",
+      "query": "结合本地三层长期记忆治理经验与开源社区热门记忆框架（如 Mem0、Zep / Graphiti、Letta），分析不同方案在状态更新覆盖、时效过期与隐式召回上的优劣。",
+      "must_cite_local_docs": [
+        "05_long_term_memory_three_layer_architecture.md"
+      ],
+      "expected_key_points": [
+        "结合本地三层记忆（事件/行为/画像）、DQA vs SMR 知行差距与双阈值状态裁决",
+        "结合外部资料分析 Mem0、Zep/Graphiti 或 Letta 的记忆模型与时效处理机制",
+        "总结在安全红线与格式偏好场景下的架构选型建议"
+      ]
+    },
+    {
+      "id": "HYB-04",
+      "category": "hybrid_research",
+      "query": "结合本地 MCP 可靠性规范与 Anthropic/社区最新的 MCP（Model Context Protocol）规范进展，分析企业级 Deep Research 接入多 MCP Server 时的安全、鉴权与工具膨胀治理方案。",
+      "must_cite_local_docs": [
+        "09_mcp_and_tool_calling_reliability.md",
+        "11_skill_progressive_loading_and_routing.md"
+      ],
+      "expected_key_points": [
+        "指出工具名冲突、Schema 膨胀、工具声明漂移与未注册工具兜底机制",
+        "结合外部最新 MCP 规范（如 Streamable HTTP、OAuth 鉴权或渐进式工具发现）展开分析",
+        "结合渐进加载理念提出动态工具裁剪方案"
+      ]
+    },
+    {
+      "id": "HYB-05",
+      "category": "hybrid_research",
+      "query": "结合本地 DeepSeek 适配规范与 DeepSeek 最新官方 API 定价/上下文缓存机制，测算一个日均 500 次长程深度研究任务的 Token 成本结构及压降方案。",
+      "must_cite_local_docs": [
+        "10_deepseek_model_adaptation_and_cost.md",
+        "03_context_engineering_and_token_budget.md"
+      ],
+      "expected_key_points": [
+        "结合外部 DeepSeek API 缓存命中与未命中单价进行合理量级测算",
+        "结合本地前缀稳定化、分层路由、查询去重与信息增益早停给出量化降本策略",
+        "指出 Structured Output 与上下文截断适配注意点"
+      ]
+    },
+    {
+      "id": "HYB-06",
+      "category": "hybrid_research",
+      "query": "结合本地证据池与引用审计设计，调研业界 Deep Research 产品/论文（如 OpenAI Deep Research、Perplexity、STORM、Open Deep Research）在减少引用幻觉上的核心方法对比。",
+      "must_cite_local_docs": [
+        "04_evidence_store_and_citation_verification.md"
+      ],
+      "expected_key_points": [
+        "结合本地全局 Evidence Store、URL 规范化去重与两阶段引用审计",
+        "结合外部资料对比主流 Deep Research 系统或学术框架的引用绑定与核查机制",
+        "提出可执行落地的低成本引用质量门禁"
+      ]
+    },
+    {
+      "id": "HYB-07",
+      "category": "hybrid_research",
+      "query": "结合本地 Context Engineering 文档与业界最新长上下文压缩/管理实践（如 Anthropic Context Engineering 指南、Manus 上下文管理经验），总结长程 Agent 防上下文退化的工程法则。",
+      "must_cite_local_docs": [
+        "03_context_engineering_and_token_budget.md",
+        "11_skill_progressive_loading_and_routing.md"
+      ],
+      "expected_key_points": [
+        "覆盖四类上下文退化与三层渐进披露架构",
+        "结合外部业界实践（如 KV-Cache 友好、工具结果外部化/文件系统卸荷、阶段性压缩）做对照",
+        "提炼可直接落地的工程检查清单"
+      ]
+    },
+    {
+      "id": "HYB-08",
+      "category": "hybrid_research",
+      "query": "结合本地评测方法论与开源 Agent 评测基准（如 DeepResearch Bench、GAIA、FRAMES、BrowseComp），设计一套低预算（<50元）且有统计说服力的 Deep Research 离线评测方案。",
+      "must_cite_local_docs": [
+        "07_agent_evaluation_methodology.md"
+      ],
+      "expected_key_points": [
+        "结合本地五层诊断漏斗、规则+Rubric Judge 混合打分与 McNemar 配对检验",
+        "结合外部主流 Deep Research / 多跳检索基准的特点与评测维度",
+        "给出低成本抽样子集、控制变量与防偏置落地建议"
+      ]
+    },
+    {
+      "id": "HYB-09",
+      "category": "hybrid_research",
+      "query": "结合本地 Trace 观测规范与开源可观测性平台（如 Langfuse、OpenTelemetry GenAI、Phoenix），设计多 Agent 并行研究的成本归因与延迟火焰图方案。",
+      "must_cite_local_docs": [
+        "12_trace_observability_and_root_cause_analysis.md"
+      ],
+      "expected_key_points": [
+        "结合本地三元组关联、缺日志保留 null、请求去重与并行时间区间合并算法",
+        "结合外部 Langfuse / OpenTelemetry GenAI 语义约定说明埋点与可视化方式",
+        "明确 Wall-Clock 延迟与分阶段 Token 归因口径"
+      ]
+    },
+    {
+      "id": "HYB-10",
+      "category": "hybrid_research",
+      "query": "结合本地 FastAPI + SSE 服务化规范与前端流式协议（如 Vercel AI SDK Data Stream / AG-UI / 标准 SSE），设计支持断点续传、人工介入（HITL）与取消操作的长程研究 API 架构。",
+      "must_cite_local_docs": [
+        "08_fastapi_sse_and_idempotent_recovery.md",
+        "01_langgraph_state_and_checkpointing.md"
+      ],
+      "expected_key_points": [
+        "结合本地异步提交 + Last-Event-ID 断连续传、三类细粒度锁与工具幂等缓存",
+        "结合外部主流 Agent 流式交互协议（SSE/AG-UI/Vercel AI SDK）对比事件建模",
+        "覆盖人工审批/修改大纲后的状态恢复流程"
+      ]
+    },
+    {
+      "id": "WEB-01",
+      "category": "open_web",
+      "query": "系统对比主流开源 Deep Research 框架（LangChain Open Deep Research、ByteDance DeerFlow、GPT-Researcher）的架构模式、多 Agent 协作机制、沙箱/工具生态与适用边界。",
+      "must_cite_local_docs": [],
+      "expected_key_points": [
+        "准确描述三个开源项目的核心编排架构与运行模式",
+        "对比搜索/工具/MCP/沙箱/代码执行等生态能力差异",
+        "基于真实资料给出不同工程团队的二次开发选型建议"
+      ]
+    },
+    {
+      "id": "WEB-02",
+      "category": "open_web",
+      "query": "调研大模型推理服务中 KV-Cache Prefix Caching（如 vLLM Automatic Prefix Caching、SGLang RadixAttention）的核心原理，以及对多轮 Tool-Calling Agent 吞吐与首字延迟（TTFT）的实际影响。",
+      "must_cite_local_docs": [],
+      "expected_key_points": [
+        "解释 Prefix Caching 与 RadixAttention 的核心数据结构与复用机制",
+        "分析多轮 Agent 对话中破坏缓存命中的常见反模式（如动态时间戳插入前缀）",
+        "总结 TTFT 改善与显存管理权衡"
+      ]
+    },
+    {
+      "id": "WEB-03",
+      "category": "open_web",
+      "query": "调研 Agentic RAG 相比传统固定流水线 RAG 的演进机制（如 Self-RAG、CRAG、Adaptive RAG），分析其在多跳复杂问答中的精度收益与延迟/成本代价。",
+      "must_cite_local_docs": [],
+      "expected_key_points": [
+        "区分传统 Naive/Modular RAG 与 Self-RAG / CRAG / Agentic RAG 的核心控制流",
+        "分析多步查询改写、相关性自检与回退搜索带来的效果增益",
+        "客观评估延迟、Token 成本与死循环风险"
+      ]
+    },
+    {
+      "id": "WEB-04",
+      "category": "open_web",
+      "query": "调研代码执行沙箱（Docker、E2B、Modal、Firecracker MicroVM、gVisor）在 AI Coding / Research Agent 中的隔离级别、冷启动延迟与成本对比。",
+      "must_cite_local_docs": [],
+      "expected_key_points": [
+        "对比容器级（Docker/gVisor）与微虚拟机级（Firecracker/E2B）的安全隔离差异",
+        "对比冷启动延迟、状态快照能力与运维/调用成本",
+        "给出不同安全敏感度 Agent 场景的沙箱选型建议"
+      ]
+    },
+    {
+      "id": "WEB-05",
+      "category": "open_web",
+      "query": "调研结构化输出（Structured Outputs / Constrained Decoding，如 Outlines、xgrammar、OpenAI Strict JSON Schema）的实现原理，以及其对模型推理能力与延迟的影响。",
+      "must_cite_local_docs": [],
+      "expected_key_points": [
+        "解释有限状态机（FSM）/上下文无关文法掩码（Logit Masking）约束解码原理",
+        "分析语法严格保证带来的工程收益以及潜在的推理质量退化争议",
+        "总结在 Tool Calling 与复杂推理分离场景下的最佳实践"
+      ]
+    },
+    {
+      "id": "WEB-06",
+      "category": "open_web",
+      "query": "调研轻量级向量与全文混合检索引擎（SQLite-vec + FTS5、Qdrant、Milvus、pgvector + pg_search）在中小规模（10万–1000万切片）Agent 知识库中的性能、过滤能力与部署成本对比。",
+      "must_cite_local_docs": [],
+      "expected_key_points": [
+        "对比嵌入式方案（SQLite）、关系型扩展（pgvector）与专用向量库（Qdrant/Milvus）架构",
+        "分析混合检索（稀疏+稠密）及元数据前置过滤支持度",
+        "给出不同规模下的务实选型结论"
+      ]
+    },
+    {
+      "id": "WEB-07",
+      "category": "open_web",
+      "query": "调研 AI Agent 安全防御体系：针对间接提示注入（Indirect Prompt Injection，尤其是网页抓取内容中隐藏恶意指令）的攻击路径与工程防护机制。",
+      "must_cite_local_docs": [],
+      "expected_key_points": [
+        "说明 Deep Research 抓取外部网页时面临的间接提示注入威胁模型",
+        "梳理数据与指令隔离、最小权限工具授权、输出/动作审批（HITL）与内容净化等防线",
+        "结合权威安全框架（如 OWASP LLM Top 10）给出实践建议"
+      ]
+    },
+    {
+      "id": "WEB-08",
+      "category": "open_web",
+      "query": "调研多 Agent 通信与互操作标准（MCP 与 Google A2A 协议）的定位差异、互补关系及典型企业级落地架构。",
+      "must_cite_local_docs": [],
+      "expected_key_points": [
+        "清晰区分 MCP（Agent-to-Tool/Resource）与 A2A（Agent-to-Agent 协作发现与任务委派）",
+        "分析两者协议机制（如 Agent Card、Task 生命周期 vs MCP Tool/Resource）",
+        "说明如何在复杂系统中组合使用"
+      ]
+    },
+    {
+      "id": "WEB-09",
+      "category": "open_web",
+      "query": "调研大模型作为裁判（LLM-as-a-Judge）的主要系统性偏置（位置偏置、篇幅偏置、自我偏好）及业界主流缓解方法。",
+      "must_cite_local_docs": [],
+      "expected_key_points": [
+        "准确归纳至少 3 类核心系统性偏置及其成因",
+        "给出具体工程缓解措施（如交换顺序 Pairwise、细粒度 Rubric、跨家族双裁判、参考答案锚定）",
+        "讨论与人工标注一致率校验的方法"
+      ]
+    },
+    {
+      "id": "WEB-10",
+      "category": "open_web",
+      "query": "调研开源 Web Search API 与网页抽取工具链（Tavily、Exa、Serper、DuckDuckGo、Firecrawl、Jina Reader）在 AI Agent 深度研究中的覆盖质量、反爬稳定性与单位成本对比。",
+      "must_cite_local_docs": [],
+      "expected_key_points": [
+        "对比搜索接口（Tavily/Exa/Serper/DDG）与正文解析器（Firecrawl/Jina Reader）的分工",
+        "对比返回质量（Markdown 清洗度、语义搜索能力）、免费额度与定价模型",
+        "提出高性价比的多源降级搜索组合策略"
+      ]
+    }
+  ]
+}

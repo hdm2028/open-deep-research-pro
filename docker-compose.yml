@@ -1,0 +1,13 @@
+services:
+  open-deep-research-pro:
+    build: .
+    container_name: open-deep-research-pro
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config:ro
+      - ./knowledge_base:/app/knowledge_base
+    restart: unless-stopped

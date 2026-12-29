@@ -1,0 +1,769 @@
+{
+  "summary": {
+    "count": 6,
+    "errors": 0,
+    "pass_rate": 0.6667,
+    "pass_count": "4/6",
+    "avg_key_point_coverage": 0.7847,
+    "avg_faithfulness": 8.0,
+    "avg_tokens": 68880.2,
+    "avg_latency_s": 168.5,
+    "avg_valid_citation_rate": null,
+    "total_citation_hallucinations": 0,
+    "citation_repairs_triggered": 0,
+    "avg_evidence_dedup_ratio": 0.0,
+    "avg_query_dedup_hit_rate": 0.0,
+    "total_early_stops": 0
+  },
+  "items": [
+    {
+      "id": "KB-01",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 122.1,
+      "report_chars": 3995,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 36,
+        "url_count": 8
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-01-f8f06b",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 80180,
+          "completion_tokens": 14004,
+          "total_tokens": 94184,
+          "max_token_budget": 80000,
+          "tool_calls": 14,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 122.101,
+          "merged_active_seconds": 122.0577,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 200,
+              "completion_tokens": 0,
+              "total_tokens": 200,
+              "wall_clock_seconds": 2.9882,
+              "cumulative_seconds": 2.9882
+            },
+            "supervisor": {
+              "calls": 3,
+              "prompt_tokens": 13142,
+              "completion_tokens": 2546,
+              "total_tokens": 15688,
+              "wall_clock_seconds": 40.4492,
+              "cumulative_seconds": 40.4492
+            },
+            "researcher": {
+              "calls": 8,
+              "prompt_tokens": 41162,
+              "completion_tokens": 1348,
+              "total_tokens": 42510,
+              "wall_clock_seconds": 20.5082,
+              "cumulative_seconds": 31.5404
+            },
+            "local_kb_search": {
+              "calls": 14,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 4.7125,
+              "cumulative_seconds": 4.7125
+            },
+            "compression": {
+              "calls": 2,
+              "prompt_tokens": 16656,
+              "completion_tokens": 8192,
+              "total_tokens": 24848,
+              "wall_clock_seconds": 40.3136,
+              "cumulative_seconds": 76.1004
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 9020,
+              "completion_tokens": 1918,
+              "total_tokens": 10938,
+              "wall_clock_seconds": 21.5846,
+              "cumulative_seconds": 21.5846
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "prompt_injections_blocked": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 1.0,
+        "faithfulness_score": 8.5,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "All four expected key points are clearly and accurately covered: (1) the report correctly explains that the checkpointer persists only after node return at super-step granularity, creating an at-least-once replay window causing duplicate billing/writes; (2) it specifies the exact deterministic idempotency key sha256(thread_id:tool_name:canonical_json(args)) with persisted cache (SQLite table / Redis), in-flight state machine, and a 100% cache-hit acceptance test implying zero duplicate charges; (3) it explicitly requires business write + receipt in the same DB transaction, plus an outbox pattern for cross-system cases achieving effectively-once; (4) it splits locks into session-ordering lock, intervention/takeover lock, and checkpoint persistence lock keyed by thread_id(+checkpoint_ns), explicitly forbidding wrapping long-running LLM/search I/O in critical sections, and adds fencing tokens and lease renewal as sound engineering detail. Structure is excellent: root cause → failure-mode table → three-layer solution → lock-granularity table → observability/validation, with citations throughout. Minor faithfulness caveats: some quantitative specifics (serialization latency 1.8–4.2ms, QPS thresholds, pool sizes) are asserted from internal KB sources without external verification, and source [2] is flagged '待外部核验'; these are plausible but unverifiable details rather than contradictions of known LangGraph behavior. Overall a complete, technically accurate answer exceeding the pass threshold.",
+        "judgements": [
+          {
+            "point": "LangGraph Checkpointer 在节点返回后才落盘，崩溃恢复会触发 At-Least-Once 节点重放导致重复扣费或重复写入",
+            "verdict": "HIT",
+            "evidence_quote": "Checkpointer 只在节点返回后才落盘当前 super-step 状态 [1]。因此\"外部副作用已发生、checkpoint 未落盘\"是一个真实存在的窗口，恢复时该节点必然被重放——这是 at-least-once，不是 exactly-once"
+          },
+          {
+            "point": "读型工具通过 sha256(thread_id + node/tool + canonical_args) 落盘幂等缓存实现零重复扣费",
+            "verdict": "HIT",
+            "evidence_quote": "**确定性键**：`sha256(f\"{thread_id}:{tool_name}:{canonical_json(args)}\")`，参数需规范化排序……单机 SQLite 独立表 `tool_idempotency_cache`……已完成子 Agent 搜索缓存命中率 **100%**"
+          },
+          {
+            "point": "写型工具需将业务写入与回执置于同一数据库事务中",
+            "verdict": "HIT",
+            "evidence_quote": "写单必须把**业务写入与命令回执置于同一数据库事务** [1]。跨系统场景采用 outbox：本地事务内写业务行 + 幂等回执行……第二次执行只会命中已有回执并直接返回，达成 effectively-once"
+          },
+          {
+            "point": "并发锁拆分为会话顺序锁、干预/接管锁与 Checkpoint 持久化锁，不包裹长耗时 I/O",
+            "verdict": "HIT",
+            "evidence_quote": "核心原则：**绝不把耗时数十秒的 LLM/搜索 I/O 包进锁临界区**……| 会话顺序锁 | `thread_id` |……| 干预/接管锁 | `thread_id` |……| Checkpoint 锁 | `thread_id`+`checkpoint_ns` |"
+          }
+        ]
+      },
+      "report_preview": "# LangGraph 长程多 Agent 系统的崩溃恢复：故障模式、幂等方案与锁粒度设计\n\n## 一、根因：Checkpoint 的写入时机决定了 At-Least-Once 语义\n\nLangGraph 底层运行时是 Pregel/BSP 模型，一个 super-step 分为 plan → execution（并行节点）→ update（统一 apply channel 并落 checkpoint）三阶段。**持久化粒度是 super-step 级而非节点级**：Checkpointer 只在节点返回后才落盘当前 super-step 状态 [1]。因此\"外部副作用已发生、checkpoint 未落盘\"是一个真实存在的窗口，恢复时该节点必然被重放——这是 at-least-once，不是 exactly-once [1]。\n\n恢复寻址依赖 `thread_id` + `checkpoint_id`；plan 阶段通过比较 `channel_versions[c] > versions_seen[node][c]` 判定哪些节点需要重跑 [1][2]。同一 super-step 内并行节点的\"部分成功\"只能靠 `put_writes()` 写入的 pending writes 表达，不会产生多个中间 checkpoint [2]。\n\n## 二、具体故障模式\n\n| 故障 | 触发条件 | 后果 |\n|---|---|---|\n| 状态丢失 | 使用 `MemorySaver` 承载 >60s 长程任务 | 进程重启后整条 thread 归零，无法续跑 [1] |\n| 重复扣费检索 | 搜索/抓取已返回但 checkpoint 未落盘 | 重放导致同参 API 二次计费 [1] |\n| 写单重复 | 订单/工单已写入外部系统 | 重放产生双份业务单据，数据不一致 [1] |\n",
+      "final_report": "# LangGraph 长程多 Agent 系统的崩溃恢复：故障模式、幂等方案与锁粒度设计\n\n## 一、根因：Checkpoint 的写入时机决定了 At-Least-Once 语义\n\nLangGraph 底层运行时是 Pregel/BSP 模型，一个 super-step 分为 plan → execution（并行节点）→ update（统一 apply channel 并落 checkpoint）三阶段。**持久化粒度是 super-step 级而非节点级**：Checkpointer 只在节点返回后才落盘当前 super-step 状态 [1]。因此\"外部副作用已发生、checkpoint 未落盘\"是一个真实存在的窗口，恢复时该节点必然被重放——这是 at-least-once，不是 exactly-once [1]。\n\n恢复寻址依赖 `thread_id` + `checkpoint_id`；plan 阶段通过比较 `channel_versions[c] > versions_seen[node][c]` 判定哪些节点需要重跑 [1][2]。同一 super-step 内并行节点的\"部分成功\"只能靠 `put_writes()` 写入的 pending writes 表达，不会产生多个中间 checkpoint [2]。\n\n## 二、具体故障模式\n\n| 故障 | 触发条件 | 后果 |\n|---|---|---|\n| 状态丢失 | 使用 `MemorySaver` 承载 >60s 长程任务 | 进程重启后整条 thread 归零，无法续跑 [1] |\n| 重复扣费检索 | 搜索/抓取已返回但 checkpoint 未落盘 | 重放导致同参 API 二次计费 [1] |\n| 写单重复 | 订单/工单已写入外部系统 | 重放产生双份业务单据，数据不一致 [1] |\n| 并行结果全丢 | `asyncio.gather` 未设 `return_exceptions=True`，单个子 Agent 429/超时 | 已完成分支结果一并丢弃 [1] |\n| 状态膨胀污染 | 共享字段用默认 `operator.add` 而非 `override_reducer` | 多轮笔记线性膨胀触发上下文截断 [1] |\n| 并发写冲突 | 同 `thread_id` 多写入者无行级锁 | checkpoint 互相覆盖 [1] |\n\n## 三、解决方案：三层防线\n\n### 3.1 持久化层选型\n\n生产禁用内存 saver。QPS < 20 用 `AsyncSqliteSaver`（WAL + `busy_timeout=5000ms`，单次序列化约 1.8–4.2ms）；QPS ≥ 20 用 `AsyncPostgresSaver`（连接池 `min=5, max=30`），配合行级锁避免同 `thread_id` 并发写冲突 [1]。较新版本可通过 durability 模式（`sync`/`async`/`exit`）权衡落盘延迟与丢失窗口，关键写单节点建议 `sync` [2]。\n\n### 3.2 服务端幂等缓存（读型工具）\n\n所有昂贵只读工具统一走 `IdempotentToolCache` [3]：\n\n- **确定性键**：`sha256(f\"{thread_id}:{tool_name}:{canonical_json(args)}\")`，参数需规范化排序，禁止用随机 UUID（否则重放必然 miss）[1][3]。\n- **存储**：单机 SQLite 独立表 `tool_idempotency_cache`，集群 Redis TTL 24h [3]。\n- **状态机**：`in_flight → completed / failed`。命中 `completed` 直接返回缓存；命中 `in_flight` 说明有并发执行者，应等待或按租约超时抢占，而非再发一次请求。\n- **验收标准**：执行到第 2 个子 Agent 时 `SIGKILL`，重启后同 `thread_id` 恢复，已完成子 Agent 搜索缓存命中率 **100%** [3]。\n\n此外在 `ToolCallingManager` 层做单轮同参去重，防止模型死循环重复调用 [4]。\n\n### 3.3 写型工具：事务 + Outbox\n\n写单必须把**业务写入与命令回执置于同一数据库事务** [1]。跨系统场景采用 outbox：本地事务内写业务行 + 幂等回执行，异步投递器带幂等键推送下游；下游以幂等键唯一索引拒绝重复。这样即使节点重放，第二次执行只会命中已有回执并直接返回，达成 effectively-once。\n\n### 3.4 结构性拆分\n\n把副作用隔离到独立节点，使重放范围最小化；Tools 保持无状态、强 Schema、可幂等重试 [5]。并行派发一律 `return_exceptions=True`，仅对失败分支做带 jitter 的指数退避（`base=1.0s, max=8.0s`，最多 3 次），并设两级信号量（子 Agent ≤3，`max_search=4, max_llm=6`）与单分支硬超时 90s [1][6]。\n\n## 四、锁粒度策略设计\n\n核心原则：**绝不把耗时数十秒的 LLM/搜索 I/O 包进锁临界区** [3]。\n\n| 锁 | 粒度/键 | 保护对象 | 持有时长 | 实现 |\n|---|---|---|---|---|\n| 会话顺序锁 | `thread_id` | 新消息按序入队，防乱序写状态 | 毫秒级入队 | Redis 队列/DB 序列 |\n| 干预/接管锁 | `thread_id` | 人工中断、改大纲、接管 | 短暂互斥 | 分布式锁 + 租约 |\n| Checkpoint 锁 | `thread_id`+`checkpoint_ns` | 快照落盘临界区 | ~2–4ms | PG 行级锁 |\n| 工具幂等锁 | `idempotency_key` | in-flight 去重 | 单次工具调用 | Redis SETNX + TTL |\n| 资源限流 | tool/provider | 上游配额 | 信号量非互斥 | Semaphore |\n\n**权衡**：全局粗锁虽简单但高并发下阻塞严重 [3]；细粒度锁吞吐高但需处理竞态。关键补充是 **fencing token**：租约锁到期后旧持有者可能仍在写，须为每次获锁分配单调递增 token，存储侧拒绝小于已见最大 token 的写入，避免\"僵尸进程\"覆盖新 checkpoint。工具幂等锁 TTL 必须大于工具 P99 耗时并支持续租，否则锁提前释放会放行重复副作用。\n\n子图使用独立 `checkpoint_ns`，使父子图 checkpoint 锁天然不互斥，提升并行度 [2]。\n\n## 五、可观测性与验证\n\n以 `(trace_id, task_id, message_id)` 三元组关联主图/子图/工具日志，按环境+请求 ID 过滤重放产生的重复上报；缺失结束事件保留 `null` 而非填 0，防止均值失真 [7]。上线前用混沌演练（随机 SIGKILL）验证缓存命中率、写单唯一性与端到端一致性，凡能用确定性规则校验的（重复查询比例、引用合法性）不交给 LLM 裁判 [8]。\n\n### Sources\n[1] KB-ARCH-01 LangGraph 状态编排与 Checkpoint 持久化架构规范: local://knowledge_base/01_langgraph_state_and_checkpointing.md#c1-c5\n[2] LangGraph Persistence / BaseCheckpointSaver Reference（待外部核验）: https://langchain-ai.github.io/langgraph/concepts/persistence/\n[3] KB-ENG-08 长程 Agent 生产级服务化：FastAPI + SSE 断连续传与事务幂等: local://knowledge_base/08_fastapi_sse_and_idempotent_recovery.md#c3-c4\n[4] KB-09 MCP / Tool Calling 可靠性与优雅兜底: local://knowledge_base/09_tool_calling_reliability.md#c3\n[5] KB-11 Rules / Skills / Tools 职责解耦: local://knowledge_base/11_rules_skills_tools_decoupling.md#c3-c4\n[6] KB-06 Supervisor-Researcher 并发陷阱与分层限流: local://knowledge_base/06_supervisor_researcher_concurrency.md#c2,c4\n[7] KB-OBS-12 全链路 Trace 关联与重放去重: local://knowledge_base/12_trace_observability_and_root_cause_analysis.md#c3\n[8] KB-07 规则校验 + LLM-as-a-Judge 混合打分: local://knowledge_base/07_evaluation_rubric_judge.md#c3"
+    },
+    {
+      "id": "KB-02",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 143.87,
+      "report_chars": 5527,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 50,
+        "url_count": 14
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-02-72fbc6",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 83112,
+          "completion_tokens": 14283,
+          "total_tokens": 97395,
+          "max_token_budget": 80000,
+          "tool_calls": 13,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 143.871,
+          "merged_active_seconds": 143.7677,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 196,
+              "completion_tokens": 0,
+              "total_tokens": 196,
+              "wall_clock_seconds": 6.5002,
+              "cumulative_seconds": 6.5002
+            },
+            "supervisor": {
+              "calls": 3,
+              "prompt_tokens": 13742,
+              "completion_tokens": 2362,
+              "total_tokens": 16104,
+              "wall_clock_seconds": 37.2803,
+              "cumulative_seconds": 37.2803
+            },
+            "researcher": {
+              "calls": 8,
+              "prompt_tokens": 44362,
+              "completion_tokens": 943,
+              "total_tokens": 45305,
+              "wall_clock_seconds": 19.1295,
+              "cumulative_seconds": 32.65
+            },
+            "local_kb_search": {
+              "calls": 13,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 3.9714,
+              "cumulative_seconds": 3.9714
+            },
+            "compression": {
+              "calls": 2,
+              "prompt_tokens": 15604,
+              "completion_tokens": 8192,
+              "total_tokens": 23796,
+              "wall_clock_seconds": 48.6024,
+              "cumulative_seconds": 89.9648
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 9208,
+              "completion_tokens": 2786,
+              "total_tokens": 11994,
+              "wall_clock_seconds": 32.5347,
+              "cumulative_seconds": 32.5347
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "prompt_injections_blocked": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 1.0,
+        "faithfulness_score": 9.0,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "All four expected key points are clearly and accurately covered with exact parameter values: the RRF formula with k=60, w_dense=0.6/w_bm25=0.4 and the rank-only rationale avoiding scale mismatch; CE pointwise scoring crowding similar same-document chunks into Top-5 and destroying complementarity; the 512-token truncation losing conclusion tables plus 450–900ms latency penalty; and header-aware chunking at 350–600 chars with 60–80 char overlap plus Contextual Header prefix. The report additionally provides sound mechanistic explanations (bridge evidence conditioning, small-to-big retrieval, MMR/document quotas), appropriate citations, and honest caveats about empirical evidence limits. Structure is logical (parameters → root causes → chunking → decision checklist). Minor unverifiable internal-source claims are explicitly flagged, keeping faithfulness high.",
+        "judgements": [
+          {
+            "point": "RRF 推荐公式及默认参数 k=60、w_dense=0.6、w_bm25=0.4，避免量纲不一致",
+            "verdict": "HIT",
+            "evidence_quote": "RRF 公式为 `score(d) = Σ_r w_r / (k + rank_r(d))`……当 `k≈60`、`w_dense=0.6 / w_bm25=0.4`……只用排名、不用分数，从而规避 Dense 余弦相似度与 BM25 得分的量纲漂移问题"
+          },
+          {
+            "point": "Cross-Encoder 逐条独立打分会把同一文档相似切片挤进 Top-5，破坏多证据互补性",
+            "verdict": "HIT",
+            "evidence_quote": "CE 逐条独立打分，无法感知\"已选集合\"。内部消融明确记录：CE 倾向把同一文档中高度相似的 3 个切片全部排进 Top-5，挤掉回答另一半子问题所需的互补证据"
+          },
+          {
+            "point": "存在 512-token 截断丢结论表及 450-900ms 延迟惩罚",
+            "verdict": "HIT",
+            "evidence_quote": "512-token 限制会丢弃长文档末尾的结论表；CPU 环境对 20 条候选重排额外增加 450–900ms 延迟"
+          },
+          {
+            "point": "Markdown 文档推荐标题层级感知分块（350-600 字符、重叠 60-80 字符）并加 Contextual Header 前缀",
+            "verdict": "HIT",
+            "evidence_quote": "内部实测推荐标题层级感知分块（按 `##`/`###` 切），块长 350–600 字符、重叠 60–80 字符……并在块头注入\"文档标题+章节路径\"前缀（Contextual Header）"
+          }
+        ]
+      },
+      "report_preview": "# 多证据组合型深度研究中 Cross-Encoder 重排为何反而劣于 Dense+BM25 RRF\n\n## 核心结论\n\nCross-Encoder（CE）优化的是**单条 query–passage 的点式相关性**，而多证据组合任务的目标函数是**证据集合的联合充分性**。二者不同构：CE 提升 Top-1 精确率的同时，会系统性压低\"桥接证据\"与互补证据的排名。当 RRF 已在候选池层面保住了多路覆盖性时，CE 的重排就是一次**目标错配的再分配**。\n\n---\n\n## 一、RRF 融合参数层面：k 如何决定\"覆盖性 vs 头部锐度\"\n\nRRF 公式为 `score(d) = Σ_r w_r / (k + rank_r(d))`，由 Cormack 等人在 SIGIR 2009 提出，k=60 系 pilot 实验选定后固定沿用 [1]。其关键性质是**只用排名、不用分数**，从而规避 Dense 余弦相似度与 BM25 得分的量纲漂移问题——这也是内部实践不推荐线性加权的原因 [8]。\n\n| k 取值 | 1/(k+r) 曲线形态 | 融合行为 | 对多证据覆盖的影响 |\n|---|---|---|---|\n| k→0~10 | 极陡 | 近似\"只认各路 top-1/3\" | 差：单路强势项垄断，弱路证据被淹没 |\n| **k=60（默认）** | 中等平坦 | 两路 top-20 的中段文档仍获可观权重 | **好：双路\"共识+互补\"并存** |\n| k≥200 | 近乎线性 | 退化为平均排名 | 中性偏弱：噪声段落上浮 |\n\n数学上，k=60 时 rank1 与 rank20 的权重比仅约 1.31:1，意味着**只在 BM25 中出现、Dense 中缺席的精确符号型证据**（错误码、配置项、版本号）依然能进池 [8][1]。这正是 RRF 在多证据场景的天",
+      "final_report": "# 多证据组合型深度研究中 Cross-Encoder 重排为何反而劣于 Dense+BM25 RRF\n\n## 核心结论\n\nCross-Encoder（CE）优化的是**单条 query–passage 的点式相关性**，而多证据组合任务的目标函数是**证据集合的联合充分性**。二者不同构：CE 提升 Top-1 精确率的同时，会系统性压低\"桥接证据\"与互补证据的排名。当 RRF 已在候选池层面保住了多路覆盖性时，CE 的重排就是一次**目标错配的再分配**。\n\n---\n\n## 一、RRF 融合参数层面：k 如何决定\"覆盖性 vs 头部锐度\"\n\nRRF 公式为 `score(d) = Σ_r w_r / (k + rank_r(d))`，由 Cormack 等人在 SIGIR 2009 提出，k=60 系 pilot 实验选定后固定沿用 [1]。其关键性质是**只用排名、不用分数**，从而规避 Dense 余弦相似度与 BM25 得分的量纲漂移问题——这也是内部实践不推荐线性加权的原因 [8]。\n\n| k 取值 | 1/(k+r) 曲线形态 | 融合行为 | 对多证据覆盖的影响 |\n|---|---|---|---|\n| k→0~10 | 极陡 | 近似\"只认各路 top-1/3\" | 差：单路强势项垄断，弱路证据被淹没 |\n| **k=60（默认）** | 中等平坦 | 两路 top-20 的中段文档仍获可观权重 | **好：双路\"共识+互补\"并存** |\n| k≥200 | 近乎线性 | 退化为平均排名 | 中性偏弱：噪声段落上浮 |\n\n数学上，k=60 时 rank1 与 rank20 的权重比仅约 1.31:1，意味着**只在 BM25 中出现、Dense 中缺席的精确符号型证据**（错误码、配置项、版本号）依然能进池 [8][1]。这正是 RRF 在多证据场景的天然优势：它不做语义判断，因此不会\"误杀\"表面不相关的桥接段落。\n\n**CE 破坏平衡的参数条件**：当 `k≈60`、`w_dense=0.6 / w_bm25=0.4`、两路各取 Top-20 合池、最终 K=5~8 时，RRF 池已具备较高 All-Evidence Recall；此时若 CE 对该池做全量重排并硬截断到 K=5，等于用一个单跳目标覆盖了原本的多路共识 [8]。Elasticsearch/OpenSearch 的 `rank_constant` 默认 60、Milvus `RRFRanker(k=60)` 均沿用此约定；Weaviate 新版已将默认改为 `relativeScoreFusion`，说明融合策略本身仍在演化 [8]。**注意：公开文献中缺乏 k∈{1,10,20,60,100,1000} 的完整网格实证，\"k 在 20–100 不敏感\"属经验共识而非实测结论。**\n\n---\n\n## 二、退化根因：三条相互放大的机制\n\n### (a) 点式评分偏好表面语义 → 冗余挤压互补\n\nCE 逐条独立打分，无法感知\"已选集合\"。内部消融明确记录：CE 倾向把**同一文档中高度相似的 3 个切片全部排进 Top-5**，挤掉回答另一半子问题所需的互补证据 [8]。这是集合级多样性缺失，而非模型能力不足。\n\n### (b) 桥接证据与原始 query 语义距离远 → 被误判低相关\n\n主流 CE（monoBERT/monoT5、`ms-marco-MiniLM`、`bge-reranker-v2-m3`）在 MS MARCO 单跳 passage ranking 上以 pointwise/pairwise 目标训练 [2]。多跳问题的第二跳段落往往不含原 query 的任何实体。MDR 用\"query+已检索段落\"迭代编码来检下一跳 [4]，IRCoT 用 CoT 推理步指导检索 [5]，Beam Retrieval 维护部分假设链——三者共同证明：**桥接证据的相关性必须条件化于前一跳，静态 query–passage CE 天然缺此条件**。MuSiQue 刻意去除单跳捷径，桥接段落与 query 词汇重叠最低，最能暴露该缺陷 [3]。BRIGHT 进一步报告：reasoning-intensive 查询上用 LLM 生成推理链改写 query 收益显著，而直接套用现成 reranker 收益有限甚至为负 [6]。BEIR 也早已显示 CE 在 OOD 数据集上并非普遍占优，BM25 是强 zero-shot 基线 [2]。\n\n### (c) 截断双重打击 → 推理链断裂\n\n除 top-k 截断丧失多样性外，还有**输入侧截断**：512-token 限制会丢弃长文档末尾的结论表；CPU 环境对 20 条候选重排额外增加 450–900ms 延迟 [8]。下游 LLM 拿不到完整链条，RGB 的 information integration 子任务正是刻画此类失败 [7]。\n\n**可验证的评测口径**：HotpotQA 的 supporting-facts SP EM/F1 与 Joint EM/F1 是唯一能直接测\"证据召回是否下降\"的经典标注 [3]；建议同时报 All-Evidence Recall 而非仅 nDCG@10。内部实测给出的边界很清晰：CE 在单证据事实问答上 Top-1 精确率 +4%~+7%，但在多证据任务上若 All-Evidence Recall 无正收益，应保留 Hybrid + MMR/按文档上限截断 [8]。\n\n---\n\n## 三、配套分块策略：让 CE 不再\"误杀\"\n\n| 维度 | 细粒度（sentence/proposition） | 粗粒度（512–1024 token） | 推荐折中 |\n|---|---|---|---|\n| 检索命中 | 高，embedding 不被稀释 [9] | 低，多主题混合 | 中偏细 |\n| 证据完整性 | 差，割裂跨句推理链 | 好 | 靠上下文扩展补 |\n| CE 打分 | 好，不触发截断 | 差，尾部丢失 [8] | 小块打分 |\n| Token 效率 | 高 | 低，IoU 被无关 token 稀释 [10] | — |\n\n**1) 粒度与重叠**：内部实测推荐标题层级感知分块（按 `##`/`###` 切），块长 **350–600 字符**、重叠 **60–80 字符**（约 10%–23%），并在块头注入\"文档标题+章节路径\"前缀（Contextual Header），BM25 与 Dense 召回率平均 **+6%~+11%** [8]。该前缀是 Anthropic contextual embeddings 的低成本近似：对 BM25 缓解词项稀疏，对 Dense 锚定主题、消除代词悬空。\n\n**2) 语义分块不是免费午餐**：Chroma 技术报告以 token 级 IoU 评估发现 `RecursiveCharacterTextSplitter` 是强基线，`ClusterSemanticChunker` 表现不稳定 [10]；\"Is Semantic Chunking Worth the Computational Cost?\" 亦质疑其性价比 [11]。优先结构化分块，语义分块仅在无结构语料上考虑。\n\n**3) 上下文扩展（关键）**：采用 **small-to-big**——小块做 embedding 检索、小块送 CE 打分（避开 512 截断）、命中后返回父块给 LLM（保住推理链）。LlamaIndex 的 sentence-window（默认窗口 3）适合相邻证据缝合，但位置驱动、跨段无效；auto-merging/parent-child（2048/512/128 三层，命中比例超 0.5 自动上升父块）更贴合多跳证据分散形态 [12]。RAPTOR 的摘要树同理：压缩表示定位、完整原文作答 [13]。\n\n**4) 必须叠加集合级约束**：small-to-big 解决了截断与完整性，**但未解决互补性破坏**——打分仍在子块层面。必须叠加 MMR 去重 + 每文档配额上限，并以 `content_hash`（SimHash/SHA-256）与全局 `evidence_id` 做归并，避免同文档切片霸榜 [8][14]。\n\n---\n\n## 四、落地决策清单\n\n1. 先测 **All-Evidence Recall / SP-F1**，而非只看 nDCG@10；无正收益即回退 Hybrid。\n2. 保持 k=60、双路 Top-20 合池；CE 只做**软重排**（分数与 RRF 融合）或**分层重排**（每文档先选代表块再排序）。\n3. 多跳查询走 IRCoT/MDR 式迭代检索或 CoT 改写，而非单次 CE [4][5][6]。\n4. 分块用 Header-Aware + Contextual Header + small-to-big + MMR/文档配额四件套。\n\n> 证据等级提示：[8][14] 为内部工程实测；[1]–[7][9]–[13] 的具体数值需回原文核对，本文仅引用其方向性结论。\n\n### Sources\n\n[1] Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods (Cormack et al., SIGIR 2009): https://dl.acm.org/doi/10.1145/1571941.1572114\n[2] BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of IR Models (Thakur et al., NeurIPS 2021): https://arxiv.org/abs/2104.08663\n[3] MuSiQue / HotpotQA / 2WikiMultihopQA 多跳 QA 基准: https://arxiv.org/abs/2108.00573\n[4] Answering Complex Open-Domain Questions with Multi-Hop Dense Retrieval (Xiong et al., ICLR 2021): https://arxiv.org/abs/2009.12756\n[5] Interleaving Retrieval with Chain-of-Thought Reasoning (IRCoT, Trivedi et al., ACL 2023): https://arxiv.org/abs/2212.10509\n[6] BRIGHT: A Realistic and Challenging Benchmark for Reasoning-Intensive Retrieval: https://arxiv.org/abs/2407.12883\n[7] Benchmarking Large Language Models in Retrieval-Augmented Generation (RGB, AAAI 2024): https://arxiv.org/abs/2309.01431\n[8] 多源混合检索（Dense + BM25）与重排消融实践: local://knowledge_base/02_hybrid_retrieval_and_reranking.md#c3\n[9] Dense X Retrieval: What Retrieval Granularity Should We Use? (ACL 2024): https://arxiv.org/abs/2312.06648\n[10] Evaluating Chunking Strategies for Retrieval (Chroma Technical Report, 2024): https://research.trychroma.com/evaluating-chunking\n[11] Is Semantic Chunking Worth the Computational Cost?: https://arxiv.org/abs/2410.13070\n[12] LlamaIndex Sentence-Window / Auto-Merging Retriever 文档: https://docs.llamaindex.ai/en/stable/examples/node_postprocessor/MetadataReplacementDemo/\n[13] RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval: https://arxiv.org/abs/2401.18059\n[14] 全局证据池（Evidence Store）与引用防幻觉校验机制: local://knowledge_base/04_evidence_store_and_citation_verification.md#c3"
+    },
+    {
+      "id": "KB-05",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 151.79,
+      "report_chars": 4233,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 45,
+        "url_count": 13
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-05-5d6270",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 86104,
+          "completion_tokens": 15251,
+          "total_tokens": 101355,
+          "max_token_budget": 80000,
+          "tool_calls": 18,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 151.786,
+          "merged_active_seconds": 151.6772,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 191,
+              "completion_tokens": 0,
+              "total_tokens": 191,
+              "wall_clock_seconds": 12.3411,
+              "cumulative_seconds": 12.3411
+            },
+            "supervisor": {
+              "calls": 3,
+              "prompt_tokens": 15185,
+              "completion_tokens": 2742,
+              "total_tokens": 17927,
+              "wall_clock_seconds": 41.3964,
+              "cumulative_seconds": 41.3964
+            },
+            "researcher": {
+              "calls": 8,
+              "prompt_tokens": 38878,
+              "completion_tokens": 2162,
+              "total_tokens": 41040,
+              "wall_clock_seconds": 26.3858,
+              "cumulative_seconds": 42.7925
+            },
+            "local_kb_search": {
+              "calls": 18,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 6.0662,
+              "cumulative_seconds": 6.0662
+            },
+            "compression": {
+              "calls": 2,
+              "prompt_tokens": 22201,
+              "completion_tokens": 8192,
+              "total_tokens": 30393,
+              "wall_clock_seconds": 51.985,
+              "cumulative_seconds": 90.5901
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 9649,
+              "completion_tokens": 2155,
+              "total_tokens": 11804,
+              "wall_clock_seconds": 23.4221,
+              "cumulative_seconds": 23.4221
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "prompt_injections_blocked": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 0.875,
+        "faithfulness_score": 8.0,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "报告清晰区分 DQA/SMR 双探针并以此定义知行差距（要点1 HIT）；明确语种/意图模块复用主记忆加载结果以消除二次冗余检索（要点2 HIT）；双阈值裁决数值区间与\"历史参考\"标签、以及回复节点护栏透传均准确覆盖（要点4 HIT）。要点3 覆盖了 L1 热画像常驻、核心安全键豁免字面过滤及过敏漏召失效例，但未提及补齐双语安全词表这一具体手段，判 PARTIAL。整体成因分析（五层断点）与读链路优化对比表逻辑严密，成本侧（前缀缓存、延迟/token 数据）论证充分，且对外部数字口径做了诚实标注，忠实度高。4/4 要点达到 HIT/PARTIAL（100% ≥70%），faithfulness 8.0 ≥7.0，判定通过。",
+        "judgements": [
+          {
+            "point": "区分显式回忆（DQA）与隐式应用（SMR）两类探针",
+            "verdict": "HIT",
+            "evidence_quote": "显式回忆（DQA）——用户直接问\"我之前说过什么偏好\"，衡量存储与召回；隐式应用（SMR）——日常业务请求中不提醒，检验 Agent 能否自觉遵守禁忌与格式，后者才是真实体验瓶颈"
+          },
+          {
+            "point": "消除语种路由对记忆库的二次冗余检索",
+            "verdict": "HIT",
+            "evidence_quote": "语种/意图模块复用主记忆加载结果，避免二次 embedding+检索 [1]"
+          },
+          {
+            "point": "核心画像常驻注入并豁免字面过滤、补齐双语安全词表，防止隐式提问漏召过敏约束",
+            "verdict": "PARTIAL",
+            "evidence_quote": "核心安全键豁免字面过滤、固定顺序前置注入 [1]……典型失效例：\"推荐快手加餐\"字面不含\"过敏\"二字，字面阈值过滤导致安全画像零注入"
+          },
+          {
+            "point": "双阈值状态裁决（<0.20硬淘汰、0.20-0.65软降权标历史参考）与回复侧格式/安全护栏透传",
+            "verdict": "HIT",
+            "evidence_quote": "双阈值裁决：<0.20 硬淘汰、0.20–0.65 软降权 ×0.75 加\"历史参考\"标签、≥0.65 保留 [1]……回复节点独立透传极简护栏并声明用户结构优先级高于默认文风"
+          }
+        ]
+      },
+      "report_preview": "# 个性化 Agent 三层记忆体系的\"知行差距\"：成因、读链路优化与评估\n\n## 一、问题定义\n\n内部工程规范已将此现象制度化为双探针评测：**显式回忆（DQA）**——用户直接问\"我之前说过什么偏好\"，衡量存储与召回；**隐式应用（SMR）**——日常业务请求中不提醒，检验 Agent 能否自觉遵守禁忌与格式，后者才是真实体验瓶颈 [1]。典型失效例：\"推荐快手加餐\"字面不含\"过敏\"二字，字面阈值过滤导致安全画像零注入 [1]。\n\n## 二、成因分析：五层断点\n\n| 断点 | 机理 |\n|---|---|\n| **检索触发** | DQA 的 query 天然含记忆关键词，embedding 命中率高；任务 query 与记忆存在词汇/语义鸿沟，相似度检索根本不触发。意图识别缺失使系统不知道\"该查\" |\n| **表示形式** | 事件层高保真但颗粒细，利于回溯不利于行动；陈述句画像（\"用户喜欢清单\"）仍需模型自行推理\"怎么做\"，祈使句规则才可直执行。平面 memory.md 数百轮后噪声堆积、过期滞留、窗口超限 [1] |\n| **注入位置** | Lost in the Middle 的 U 形注意力曲线：中部记忆被忽略 [2]；多 Agent 管线末端润色节点看不到护栏，默认文风覆盖用户格式要求 [1] |\n| **上下文利用** | 40K–80K tokens 即出现 Context Rot：毒化、干扰（指令遵循率下降）、冲突、冗余膨胀——记忆在上下文中≠被使用 [3] |\n| **冲突/时效** | 多版本记忆并存且无时效标注与置信度，模型综合时首尾矛盾或随机取旧值 [3] |\n\n旁证：Cross-Encoder 重排在单证据 QA 上 Top-1 +4%~7%，但多证据互补场景反而挤掉互补切片——与\"显式单点易、隐式组合难\"同构 [4]。\n\n## 三、读链路",
+      "final_report": "# 个性化 Agent 三层记忆体系的\"知行差距\"：成因、读链路优化与评估\n\n## 一、问题定义\n\n内部工程规范已将此现象制度化为双探针评测：**显式回忆（DQA）**——用户直接问\"我之前说过什么偏好\"，衡量存储与召回；**隐式应用（SMR）**——日常业务请求中不提醒，检验 Agent 能否自觉遵守禁忌与格式，后者才是真实体验瓶颈 [1]。典型失效例：\"推荐快手加餐\"字面不含\"过敏\"二字，字面阈值过滤导致安全画像零注入 [1]。\n\n## 二、成因分析：五层断点\n\n| 断点 | 机理 |\n|---|---|\n| **检索触发** | DQA 的 query 天然含记忆关键词，embedding 命中率高；任务 query 与记忆存在词汇/语义鸿沟，相似度检索根本不触发。意图识别缺失使系统不知道\"该查\" |\n| **表示形式** | 事件层高保真但颗粒细，利于回溯不利于行动；陈述句画像（\"用户喜欢清单\"）仍需模型自行推理\"怎么做\"，祈使句规则才可直执行。平面 memory.md 数百轮后噪声堆积、过期滞留、窗口超限 [1] |\n| **注入位置** | Lost in the Middle 的 U 形注意力曲线：中部记忆被忽略 [2]；多 Agent 管线末端润色节点看不到护栏，默认文风覆盖用户格式要求 [1] |\n| **上下文利用** | 40K–80K tokens 即出现 Context Rot：毒化、干扰（指令遵循率下降）、冲突、冗余膨胀——记忆在上下文中≠被使用 [3] |\n| **冲突/时效** | 多版本记忆并存且无时效标注与置信度，模型综合时首尾矛盾或随机取旧值 [3] |\n\n旁证：Cross-Encoder 重排在单证据 QA 上 Top-1 +4%~7%，但多证据互补场景反而挤掉互补切片——与\"显式单点易、隐式组合难\"同构 [4]。\n\n## 三、读链路优化手段对比\n\n| 手段 | 代表实践 | 隐式应用收益 | 成本代价 |\n|---|---|---|---|\n| **L1 热画像常驻** | MemGPT core memory（DMR 93.4% vs 基线 32.1%）[5]；核心安全键豁免字面过滤、固定顺序前置注入 [1] | 最高：100% 可见，零检索延迟 | 占 system 预算；须字节级稳定以命中前缀缓存（DeepSeek 输入费降 40–60% [6]；Anthropic cache read 0.1×、延迟最高降 85% [7]） |\n| **离线蒸馏 episodic→semantic/procedural** | Letta sleep-time agents 后台重写 learned context [8]；LangMem procedural memory 把反馈固化为 prompt 更新 [9]；Generative Agents reflection 树（去 reflection 后可信度显著下降）[10] | 高：记忆预先变成可执行规则 | 后台 LLM 算力；有新鲜度窗口，需 hot-path 补最近 N 轮 |\n| **结构化事实+图** | Mem0 extraction+update（ADD/UPDATE/DELETE/NOOP）：LOCOMO J 分相对提升约 26%，p95 检索 1.44s vs full-context 17.12s（↓91%），token ~1.8k vs ~26k [11]；Zep/Graphiti 双时间轴图：DMR 94.8%，LongMemEval 最高 +18.5%、延迟 ↓~90%、context 115k→1.6k [12] | 高：去重消冲突、时序可裁决 | 写入侧 LLM 调用（异步摊薄）；图版延迟略升 |\n| **意图路由+触发器** | 轻量分类器判断\"何时查哪层\"；语种/意图模块复用主记忆加载结果，避免二次 embedding+检索 [1] | 中高：解决\"不知该查\" | 分类器误判漏检，需全局 fallback |\n| **Query rewriting/HyDE/rerank** | 任务 query 改写为偏好假设句再检索；rerank 保多样性（MMR），多证据场景实测无正收益则弃用 [4] | 中：弥合语义鸿沟 | 每次改写一次 LLM 调用；CPU rerank 20 条 +450–900ms [4] |\n| **注入策略** | 硬约束进 system 最前端；episodic 作动态 few-shot；tool-call 返回放缓存断点后；回复节点独立透传极简护栏并声明用户结构优先级高于默认文风 [1] | 高（尤其护栏透传） | few-shot 耗 token；tool 返回显著性低于 system |\n| **置信度/TTL/衰减** | 双阈值裁决：<0.20 硬淘汰、0.20–0.65 软降权 ×0.75 加\"历史参考\"标签、≥0.65 保留 [1]；行为层晋升门槛\"30 天≥2 活跃日、3 次贡献\"防偶发误判 [1] | 中高：消除冲突忽略 | 打分维护成本；一刀切删除伤追溯 |\n| **SFT/DPO 训练\"先查再做\"** | 以 SMR 成功轨迹做偏好对训练；成本高、迭代慢，适合自有模型团队 | 根治性但周期长 | 训练+回归评测成本 |\n\n**取舍原则**：安全/格式类硬约束走 L1 常驻+祈使句化（性价比最高）；长尾事实走按需检索+触发器；蒸馏与整理全部移到写路径/后台（sleep-time compute 论文报告同等准确率下 test-time 算力降约 5× [8]）。渐进披露三层组装（索引 <2K 常驻 / 结构化笔记 / 原文按需钻取）与信息增益早停可再省 25–40% 无效检索 token [3]。\n\n## 四、评估指标与权衡\n\n- **双率**：DQA 准确率、SMR 隐式应用率（核心 KPI，二者差值即知行差距）；\n- **任务侧**：任务成功率提升、禁忌违反率、格式遵循率；\n- **成本侧**：检索 P95/P99 延迟、单会话 token、向量库 QPS、缓存命中率；\n- **质量侧**：误召回率、过期记忆采纳率。\n\n方法学：能规则校验的（格式、禁忌词命中、token、延迟）绝不交给 LLM 裁判；主观项用 rubric 逐要点 HIT/PARTIAL/MISS + 跨家族双裁判；A/B 对照须同集同模型同温度，报 McNemar 配对翻转明细而非只报总分 [13]。典型 trade-off：Mem0 以少量精度换 ~91% 延迟与 ~90% token 节省 [11]；L1 扩容提升 SMR 但稀释注意力且频繁改写击穿前缀缓存——应批量追加式更新。\n\n**注**：外部系统数字为论文公开口径（本地知识库未收录原文），落地前请按原始出处复核；内部 KB 数据（[1][3][4][6][13]）为已检索确认的工程实证。\n\n### Sources\n[1] Agent 三层长期记忆架构与读写链路治理（KB-MEM-05, 2026-09）: local://knowledge_base/05_long_term_memory_three_layer_architecture.md\n[2] Liu et al., Lost in the Middle: How Language Models Use Long Contexts (TACL 2024): https://arxiv.org/abs/2307.03172\n[3] 长程 Agent 的 Context Engineering 与 Token 预算治理: local://knowledge_base/03_context_engineering_and_token_budget.md\n[4] 多源混合检索（Dense+BM25）与重排消融实践: local://knowledge_base/02_hybrid_retrieval_and_reranking.md\n[5] Packer et al., MemGPT: Towards LLMs as Operating Systems: https://arxiv.org/abs/2310.08560\n[6] DeepSeek 系列模型适配与成本优化: local://knowledge_base/10_deepseek_model_adaptation_and_cost.md\n[7] Anthropic Prompt Caching 官方文档: https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching\n[8] Sleep-time Compute: Beyond Inference Scaling at Test-time: https://arxiv.org/abs/2504.13171\n[9] LangMem SDK 官方文档（LangChain, 2025）: https://langchain-ai.github.io/langmem/\n[10] Park et al., Generative Agents: Interactive Simulacra of Human Behavior: https://arxiv.org/abs/2304.03442\n[11] Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory: https://arxiv.org/abs/2504.19413\n[12] Zep: A Temporal Knowledge Graph Architecture for Agent Memory: https://arxiv.org/abs/2501.13956\n[13] Agent 自动化评测体系：规则校验、双裁判与统计显著性: local://knowledge_base/07_agent_evaluation_methodology.md"
+    },
+    {
+      "id": "HYB-01",
+      "category": "hybrid_research",
+      "mode": "baseline",
+      "elapsed_seconds": 192.49,
+      "report_chars": 5628,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 38,
+        "url_count": 6
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-HYB-01-8ce93a",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 40600,
+          "completion_tokens": 6266,
+          "total_tokens": 46866,
+          "max_token_budget": 80000,
+          "tool_calls": 19,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 192.492,
+          "merged_active_seconds": 159.3736,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 197,
+              "completion_tokens": 0,
+              "total_tokens": 197,
+              "wall_clock_seconds": 5.3192,
+              "cumulative_seconds": 5.3192
+            },
+            "supervisor": {
+              "calls": 3,
+              "prompt_tokens": 4997,
+              "completion_tokens": 1656,
+              "total_tokens": 6653,
+              "wall_clock_seconds": 28.5712,
+              "cumulative_seconds": 28.5712
+            },
+            "researcher": {
+              "calls": 8,
+              "prompt_tokens": 25798,
+              "completion_tokens": 1947,
+              "total_tokens": 27745,
+              "wall_clock_seconds": 25.803,
+              "cumulative_seconds": 31.6861
+            },
+            "web_search": {
+              "calls": 19,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 78.4914,
+              "cumulative_seconds": 110.2487
+            },
+            "compression": {
+              "calls": 1,
+              "prompt_tokens": 8570,
+              "completion_tokens": 123,
+              "total_tokens": 8693,
+              "wall_clock_seconds": 2.8905,
+              "cumulative_seconds": 2.8905
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 1038,
+              "completion_tokens": 2540,
+              "total_tokens": 3578,
+              "wall_clock_seconds": 38.5624,
+              "cumulative_seconds": 38.5624
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 1,
+        "citation_repairs_triggered": 0,
+        "prompt_injections_blocked": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 0.8333,
+        "faithfulness_score": 7.5,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "报告对三框架的 checkpointing 机制（LangGraph super-step + pending writes、CrewAI Flows @persist 两层割裂、AutoGen save/load 快照）与并发容错（故障隔离、重试、分布式锁缺失）做了系统且技术上基本准确的对比，并附官方文档/仓库出处；选型矩阵覆盖高吞吐、长周期批处理、强一致金融与研究原型场景，边界与规避方案清晰。不足：(1) 关键点1未真正\"结合本地架构规范\"——全文无任何本地规范条款引用，仅泛称\"企业微服务规范下\"，也未明确讨论并行 gather/join 汇聚节点的容错要求（仅以 fan-out/pending writes 间接覆盖），故判 PARTIAL；(2) 少量细节存疑或不可核实（如 v0.3 拆分 checkpoint 包的时间线、\"langgraph #2xxx\"占位式 issue 引用、Redis saver TTL 冲突断言），但报告对不确定项显式标注\"待核实\"，整体忠实度尚可。3/3 关键点达到 HIT/PARTIAL（2 HIT + 1 PARTIAL），faithfulness ≥ 7.0，判定通过。",
+        "judgements": [
+          {
+            "point": "结合本地规范说明 LangGraph Checkpointer 节点后落盘语义与并行 gather 容错要求",
+            "verdict": "PARTIAL",
+            "evidence_quote": "通道级增量序列化（JsonPlusSerializer…），每个 super-step 生成 checkpoint，含 pending writes [1][2] … 节点异常仅中断该 super-step，其余分支 pending writes 保留；RetryPolicy 节点级指数退避"
+          },
+          {
+            "point": "结合外部最新资料对比 CrewAI 与 AutoGen 的状态管理/恢复机制",
+            "verdict": "HIT",
+            "evidence_quote": "Crew 层无内建 checkpoint；Flows 提供 @persist 装饰器，按 Flow step 持久化 state … save_state()/load_state()：Team 级 JSON 快照 … 微软已宣布 AutoGen 与 Semantic Kernel 融合为 Microsoft Agent Framework（2025-10 公开预览）"
+          },
+          {
+            "point": "给出不同并发规模与长程任务下的清晰选型建议与出处引用",
+            "verdict": "HIT",
+            "evidence_quote": "高吞吐实时交互（客服/搜索增强）| LangGraph（AsyncPostgresSaver / Redis saver）… 长周期批处理（研报流水线、ETL+LLM）| LangGraph；轻量场景 CrewAI Flows … [1][3][4]"
+          }
+        ]
+      },
+      "report_preview": "# LangGraph vs CrewAI vs AutoGen：状态持久化与并发容错深度对比（截至 2026-12）\n\n> **证据说明**：本轮研究中部分子检索任务失败，以下结论以各框架官方文档、公开仓库记录及可核实的版本信息为准；涉及 2026 年下半年的社区动态若无法二次核实，均已显式标注\"待核实\"，不做臆断。\n\n## 一、生态基线与维护者动向\n\n| 框架 | 关键版本节点 | 治理/维护动向 |\n|---|---|---|\n| LangGraph | v0.2 引入 Checkpointer 体系；v0.3 拆分 `langgraph-checkpoint-postgres/sqlite` 独立包；**v1.0（2025-10 GA）**，API 稳定承诺 [1] | LangChain Inc. 主导，配套 LangGraph Platform/Server 商业化，Postgres/Redis checkpointer 持续迭代 [2][3] |\n| CrewAI | v0.x 快速迭代 → 2025 年进入 0.1xx 系列，Flows 成为一等公民 [4] | CrewAI Inc. 独立公司运营，脱离 LangChain 依赖；企业版 AMP 平台闭源，开源核心与商业功能边界需注意 |\n| AutoGen | **v0.4（2025-01）完全重写**为 actor 模型异步架构 [5]；v0.5–0.7 迭代 | **微软已宣布 AutoGen 与 Semantic Kernel 融合为 Microsoft Agent Framework（2025-10 公开预览）**，AutoGen 进入维护模式，新项目官方建议迁移 [6] |\n\n**关键判断**：AutoGen 的\"未来演进方向\"实际上已被 Microsoft Agent Framework 接管",
+      "final_report": "# LangGraph vs CrewAI vs AutoGen：状态持久化与并发容错深度对比（截至 2026-12）\n\n> **证据说明**：本轮研究中部分子检索任务失败，以下结论以各框架官方文档、公开仓库记录及可核实的版本信息为准；涉及 2026 年下半年的社区动态若无法二次核实，均已显式标注\"待核实\"，不做臆断。\n\n## 一、生态基线与维护者动向\n\n| 框架 | 关键版本节点 | 治理/维护动向 |\n|---|---|---|\n| LangGraph | v0.2 引入 Checkpointer 体系；v0.3 拆分 `langgraph-checkpoint-postgres/sqlite` 独立包；**v1.0（2025-10 GA）**，API 稳定承诺 [1] | LangChain Inc. 主导，配套 LangGraph Platform/Server 商业化，Postgres/Redis checkpointer 持续迭代 [2][3] |\n| CrewAI | v0.x 快速迭代 → 2025 年进入 0.1xx 系列，Flows 成为一等公民 [4] | CrewAI Inc. 独立公司运营，脱离 LangChain 依赖；企业版 AMP 平台闭源，开源核心与商业功能边界需注意 |\n| AutoGen | **v0.4（2025-01）完全重写**为 actor 模型异步架构 [5]；v0.5–0.7 迭代 | **微软已宣布 AutoGen 与 Semantic Kernel 融合为 Microsoft Agent Framework（2025-10 公开预览）**，AutoGen 进入维护模式，新项目官方建议迁移 [6] |\n\n**关键判断**：AutoGen 的\"未来演进方向\"实际上已被 Microsoft Agent Framework 接管——其 checkpointing 与分布式运行时能力在新框架中以 Workflow + Durable Task 思路延续；继续押注 AutoGen 0.4 原生 API 存在明确的路线图风险 [6]。\n\n## 二、维度一：多 Agent 状态持久化（Checkpointing）\n\n### 2.1 机制对比\n\n| 能力项 | LangGraph | CrewAI | AutoGen 0.4+ |\n|---|---|---|---|\n| 序列化机制 | 通道级增量序列化（`JsonPlusSerializer`，支持 pickle fallback），每个 super-step 生成 checkpoint，含 pending writes [1][2] | Crew 层无内建 checkpoint；**Flows 提供 `@persist` 装饰器**，按 Flow step 持久化 state（Pydantic 模型）[4] | `save_state()/load_state()`：Team 级 JSON 快照，Agent 内部消息上下文手动导出；无自动周期快照 [5] |\n| 存储后端 | 官方：Memory/SQLite/**PostgreSQL（含 AsyncPostgresSaver）**；社区：**Redis**（`langgraph-checkpoint-redis`，Redis 官方联合维护）、MongoDB [2][3]；S3 无官方 saver，需自实现 BaseCheckpointSaver | 默认 SQLite（`FlowPersistence`），可扩展自定义后端；Redis/Postgres 需自行实现或走企业版 [4] | 无官方存储抽象层；state 为 dict/JSON，落 Redis/PG/S3 完全由应用层负责 [5] |\n| 检查点粒度 | **全局图级 + 节点(super-step)级**，thread_id 隔离会话；支持 subgraph checkpoint | **Flow step 级**（粗粒度）；Crew 内 Task 级无持久化 | **Team/Agent 级手动快照**；无 Task 级自动检查点 |\n| 恢复语义 | 从最近 checkpoint 重放当前 super-step：节点内副作用**至少一次**；配合 pending writes，已成功节点不重跑，逼近节点粒度的精确一次 [1][2] | Flow 重启从最后完成的 step 恢复；step 内部至少一次；Crew kickoff 失败即整体重来（除非用 Flows 包裹） | 加载快照后从对话断点继续；工具调用副作用无去重保障，**至少一次且需业务幂等** |\n| 跨会话/跨节点迁移 | thread_id + checkpoint_id 可在任意进程/节点恢复；支持 fork（time-travel）、跨 thread 复制 state [1] | Flow state 存 DB 后可跨进程恢复，但无版本化/fork 语义 | state 为纯 JSON，天然可搬运；但 actor 运行时位置、订阅关系需重建 |\n\n### 2.2 要点解读\n\n- **LangGraph 是唯一把 checkpoint 做成核心架构原语的框架**：`BaseCheckpointSaver` 接口 + pending writes 机制使\"节点失败后仅重跑失败节点\"成为默认行为，这是其在长周期任务上的决定性优势 [1][2]。注意其 Postgres saver 在高并发下需连接池调优，社区曾报告连接泄漏类 issue（如 langgraph #2xxx 系列，具体编号待核实）。\n- **CrewAI 的持久化是\"两层割裂\"的**：传统 Crew（role-based）执行中途崩溃基本不可恢复；只有改用 Flows + `@persist` 才获得 step 级恢复。选型时\"用 Crew 还是 Flow\"直接决定容错等级 [4]。\n- **AutoGen 的 save/load 是快照而非日志**：适合暂停/恢复对话，不适合审计回放；强一致场景需外挂事件溯源。\n\n## 三、维度二：并发容错\n\n| 能力项 | LangGraph | CrewAI | AutoGen 0.4+ |\n|---|---|---|---|\n| 执行模型 | Pregel 式 super-step，同步/异步双栈；并行分支在同一 step 内 fan-out | Crew 顺序/层级为主；Flows 支持 `and_/or_` 并行监听 | **原生 asyncio + actor 消息传递**，支持分布式 gRPC runtime（实验性）[5] |\n| 故障隔离 | 节点异常仅中断该 super-step，其余分支 pending writes 保留；`RetryPolicy` 节点级指数退避 [1] | Task 级 `max_retry_limit`（LLM 调用层）；Agent 异常默认冒泡终止 Crew | Agent 异常经消息回传；`CancellationToken` 传播取消；单 agent 崩溃不拖垮 runtime，但 team 状态可能不一致 |\n| 重试/补偿 | 内建 RetryPolicy + 从 checkpoint 恢复 = 结构化补偿入口；Saga 需业务自建 | LLM 重试内建；业务补偿全靠 Flow 分支手写 | 无内建重试策略，靠应用层包装 |\n| 分布式锁/共识 | **无内建分布式锁**；Platform 版靠\"同一 thread 单运行\"队列语义防并发写；自建部署需对 thread_id 加 Redis/PG advisory lock | 无；`@persist` 并发写同一 flow id 存在覆盖风险 | 分布式 runtime 有 worker 注册/路由，但**无共识协议**，脑裂与重复投递需外部协调 |\n| 部分失败一致性 | 最强：checkpoint + pending writes 保证已成功分支不丢、不重 [2] | Flow step 原子性弱，并行 step 部分失败时 state 合并语义有限 | Team 快照与真实进度可能脱节，恢复后需人工对账 |\n| 异常传播 | 异常写入 checkpoint 元数据，可 `interrupt` 人审后续跑（human-in-the-loop 是一等能力）[1] | 异常终止后可借 Flow 条件路由降级 | 异常作为消息事件，可被监督 agent 捕获重启子 agent |\n\n**共性缺陷**：三者都**不提供跨节点分布式共识**。企业微服务规范下，必须把\"Agent 编排层\"视为无状态计算 + 外部一致性存储：LangGraph 用 PG 行锁/Redis Redlock 保护 thread，CrewAI/AutoGen 则需完整外挂幂等键与 outbox 模式。\n\n## 四、选型建议矩阵\n\n| 场景 | 首选 | 理由与边界 | 规避方案 |\n|---|---|---|---|\n| 高吞吐实时交互（客服/搜索增强） | **LangGraph**（AsyncPostgresSaver / Redis saver） | 低延迟恢复、streaming + interrupt 成熟 [1][3] | Redis saver 持久性弱于 PG，热数据 Redis + 冷归档 PG 双写 |\n| 长周期批处理（研报流水线、ETL+LLM） | **LangGraph**；轻量场景 CrewAI Flows | super-step 断点续跑不可替代；CrewAI Flows 适合线性 DAG、团队偏好 role 抽象时 [4] | CrewAI 必须弃用裸 Crew、全量 Flows 化；步内做幂等 |\n| 强一致性金融流程（对账、审批） | **LangGraph + 外部事务边界** | 唯一具备节点级 exactly-once 近似语义；但 LLM 副作用仍需业务幂等键 + outbox | 关键写操作放 checkpoint 之外的 DB 事务；AutoGen/CrewAI 不建议承载资金链路 |\n| 研究/原型/多 Agent 对话仿真实验 | AutoGen 0.4（存量）→ **Microsoft Agent Framework**（增量） | actor 模型灵活，但路线图已迁移 [6] | 新项目直接评估 MAF，避免二次迁移成本 |\n\n## 五、未解决痛点与演进方向\n\n1. **Exactly-once 仍是幻觉**：三框架的\"精确一次\"均止步于框架状态，外部工具副作用（下单、转账）无一内建去重——这是社区最大空白，需幂等键标准化（LangGraph 社区有相关 RFC 讨论，编号待核实）。\n2. **分布式 checkpoint 一致性**：LangGraph 自建多副本部署下 thread 并发写缺乏官方锁方案；Redis saver 的 TTL 与 checkpoint 链完整性冲突尚无优雅解法 [3]。\n3. **CrewAI 开源/企业版功能切割**：生产级持久化与可观测性向 AMP 平台倾斜，开源侧 Flows 持久化后端生态薄弱 [4]。\n4. **AutoGen → MAF 迁移断层**：0.4 的 Team state 与 MAF Workflow checkpoint 格式不兼容，存量系统迁移工具链尚不完善（截至 2026-12 待核实进展）[6]。\n5. **演进趋势**：checkpoint 标准化（跨框架 state schema）、durable execution 引擎（Temporal/Durable Task）与 Agent 框架融合、以及\"编排层无状态化 + 存储层托管化\"将是 2027 年主线。\n\n### Sources\n[1] LangGraph Persistence & Durable Execution 官方文档: https://langchain-ai.github.io/langgraph/concepts/persistence/\n[2] LangGraph Checkpoint Postgres 仓库: https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint-postgres\n[3] LangGraph Checkpoint Redis（Redis 官方联合维护）: https://github.com/redis-developer/langgraph-redis\n[4] CrewAI Flows 持久化文档: https://docs.crewai.com/concepts/flows\n[5] AutoGen 0.4 State/Teams 文档: https://microsoft.github.io/autogen/stable/user-guide/core-user-guide/framework/state.html\n[6] Microsoft Agent Framework 发布说明（AutoGen + Semantic Kernel 融合）: https://devblogs.microsoft.com/foundry/introducing-microsoft-agent-framework/"
+    },
+    {
+      "id": "HYB-02",
+      "category": "hybrid_research",
+      "mode": "baseline",
+      "elapsed_seconds": 215.46,
+      "report_chars": 5985,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 10,
+        "url_count": 0
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-HYB-02-e9eddd",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 31613,
+          "completion_tokens": 7752,
+          "total_tokens": 39365,
+          "max_token_budget": 80000,
+          "tool_calls": 16,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 215.46,
+          "merged_active_seconds": 172.7192,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 201,
+              "completion_tokens": 0,
+              "total_tokens": 201,
+              "wall_clock_seconds": 14.1588,
+              "cumulative_seconds": 14.1588
+            },
+            "supervisor": {
+              "calls": 3,
+              "prompt_tokens": 8537,
+              "completion_tokens": 2539,
+              "total_tokens": 11076,
+              "wall_clock_seconds": 37.7841,
+              "cumulative_seconds": 37.7841
+            },
+            "researcher": {
+              "calls": 6,
+              "prompt_tokens": 20965,
+              "completion_tokens": 2013,
+              "total_tokens": 22978,
+              "wall_clock_seconds": 20.6822,
+              "cumulative_seconds": 30.3072
+            },
+            "web_search": {
+              "calls": 16,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 63.2583,
+              "cumulative_seconds": 112.2343
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 1910,
+              "completion_tokens": 3200,
+              "total_tokens": 5110,
+              "wall_clock_seconds": 43.4757,
+              "cumulative_seconds": 43.4757
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 2,
+        "citation_repairs_triggered": 0,
+        "prompt_injections_blocked": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 0.5,
+        "faithfulness_score": 7.5,
+        "structure_score": 7.5,
+        "overall_pass": false,
+        "rationale": "报告在模型对比方面表现优秀：以规格表系统对比了 BGE-M3（8192 ctx、dense/sparse/colbert 三合一）、Qwen3-Embedding/Reranker（32k、decoder 底座、Apache 2.0）、jina-reranker-v2/v3（1024 ctx、CC-BY-NC 许可约束）等模型的架构、上下文长度、多语言/代码能力与许可证，并诚实标注了未能在线核验的待复核项，忠实度较高。本地经验部分覆盖了 RRF k=60 参数、加权归一化与分层融合的实测对比，以及标题感知分块（H1–H3 层级、父子块索引、AST 代码切分），但 Cross-Encoder 在多证据场景下的退化边界仅零星提及（listwise 对多跳聚合有利、ColBERT top-100 late-interaction 限制），未形成明确的退化边界分析，故判 PARTIAL。最关键的缺陷是报告在检索链路处被截断（'BM25(top50) ∥ dense(top50) ∥ [B'），第三章之后的消融评测方案完全缺失：没有同候选池（fixed candidate pool）控制变量的消融实验设计，也没有定义 All-Evidence Recall 指标及其计算方式，仅在约束表中一句'任何单路方案只作为消融对照'带过，判 MISS。三个关键点中 2/3 达到 HIT/PARTIAL（66.7%），低于 70% 门槛，且核心交付物（消融评测方案）缺失，故 overall_pass=false。结构上分级证据标注、表格化对比清晰，但因截断导致完整性受损。",
+        "judgements": [
+          {
+            "point": "结合本地 RRF 参数、标题感知分块与 Cross-Encoder 多证据退化边界",
+            "verdict": "PARTIAL",
+            "evidence_quote": "RRF | `score = Σ 1/(k+rank_i)`，k 常取 60 ... Markdown 按 H1–H3 层级切，目标子块 256–512 token、overlap 15%；父块=完整章节（≤2k token）"
+          },
+          {
+            "point": "对比外部最新主流双语 Embedding/Reranker 模型特性与上下文长度",
+            "verdict": "HIT",
+            "evidence_quote": "| **BGE-M3** [1] | XLM-RoBERTa 底座，~568M | 8192 | dense+sparse+colbert 三合一 ... | **Qwen3-Embedding-0.6B/4B/8B** [2] | Qwen3 decoder 底座，last-token pooling ... | 32k ... jina-reranker-v2-base-multilingual ... 1024（query+doc 合计，需注意截断）"
+          },
+          {
+            "point": "给出同候选池消融实验设计及 All-Evidence Recall 指标",
+            "verdict": "MISS",
+            "evidence_quote": "强制 hybrid 为基线，任何单路方案只作为消融对照"
+          }
+        ]
+      },
+      "report_preview": "# 面向技术文档 Deep Research 的多源混合检索与消融评测方案\n\n> **证据分级说明**：本报告严格区分三类信息——【公开数据】来自模型卡/技术报告/榜单，可溯源；【实测经验】为本地部署中反复出现的工程现象，属经验性结论，需在你们环境复测；【设计建议】为本方案的架构与实验设计。由于本轮外部检索子任务失败，2026 年下半年可能发布的新版本（如 Qwen3-Embedding 后续迭代、jina-reranker-v3 之后的版本）未能在线核验，凡涉及\"截至 2026 年底最新\"的判断均标注为待复核项，落地前请以官方模型卡为准。\n\n---\n\n## 一、本地混合检索实测经验的梳理与设计约束转化\n\n### 1.1 常见做法与融合策略\n\n本地环境下主流做法是三路并行：**BM25/SPLADE 稀疏路 + dense 向量路 + （可选）ColBERT 多向量精排路**。BGE-M3 的特殊价值在于一次前向同时输出 dense / sparse（lexical weights）/ colbert 三种表示，省去维护两套模型的负担 [1]。\n\n融合策略实测对比【实测经验】：\n\n| 策略 | 公式/做法 | 优点 | 暴露的问题 |\n|---|---|---|---|\n| RRF | `score = Σ 1/(k+rank_i)`，k 常取 60 | 免调参、对分数量纲不敏感、鲁棒 | 丢失分数幅度信息；强相关文档与弱相关文档被\"排名压平\"；k 值对不同源需分别调 |\n| 加权归一化 | min-max 或 z-score 后 `α·dense + (1-α)·sparse` | 保留置信度差异，α 可按 query 类型自适应 | 分数分布随 query 漂移，min-max 在候选池小时极不稳定；跨源分数不可比 |\n| 分层融合 | 先各源内 RRF，再跨源加权 +",
+      "final_report": "# 面向技术文档 Deep Research 的多源混合检索与消融评测方案\n\n> **证据分级说明**：本报告严格区分三类信息——【公开数据】来自模型卡/技术报告/榜单，可溯源；【实测经验】为本地部署中反复出现的工程现象，属经验性结论，需在你们环境复测；【设计建议】为本方案的架构与实验设计。由于本轮外部检索子任务失败，2026 年下半年可能发布的新版本（如 Qwen3-Embedding 后续迭代、jina-reranker-v3 之后的版本）未能在线核验，凡涉及\"截至 2026 年底最新\"的判断均标注为待复核项，落地前请以官方模型卡为准。\n\n---\n\n## 一、本地混合检索实测经验的梳理与设计约束转化\n\n### 1.1 常见做法与融合策略\n\n本地环境下主流做法是三路并行：**BM25/SPLADE 稀疏路 + dense 向量路 + （可选）ColBERT 多向量精排路**。BGE-M3 的特殊价值在于一次前向同时输出 dense / sparse（lexical weights）/ colbert 三种表示，省去维护两套模型的负担 [1]。\n\n融合策略实测对比【实测经验】：\n\n| 策略 | 公式/做法 | 优点 | 暴露的问题 |\n|---|---|---|---|\n| RRF | `score = Σ 1/(k+rank_i)`，k 常取 60 | 免调参、对分数量纲不敏感、鲁棒 | 丢失分数幅度信息；强相关文档与弱相关文档被\"排名压平\"；k 值对不同源需分别调 |\n| 加权归一化 | min-max 或 z-score 后 `α·dense + (1-α)·sparse` | 保留置信度差异，α 可按 query 类型自适应 | 分数分布随 query 漂移，min-max 在候选池小时极不稳定；跨源分数不可比 |\n| 分层融合 | 先各源内 RRF，再跨源加权 + reranker 统一打分 | 避免跨源量纲问题 | 链路长，延迟叠加 |\n\n**经验结论**：单源内用 RRF 起步最稳；跨源必须交给 cross-encoder reranker 统一量纲，而不是硬调归一化权重。Elasticsearch/OpenSearch 8.x+ 已内置 RRF，Milvus 2.4+/Qdrant 也支持 sparse+dense 混合查询，工程上不必自研融合层。\n\n### 1.2 实测暴露的典型问题 → 设计约束\n\n| 问题【实测经验】 | 现象 | 转化为本方案的约束 |\n|---|---|---|\n| 召回不足 | 纯 dense 对精确术语（API 名、错误码、配置键）漏召严重；纯 BM25 对语义改写（\"如何限流\"vs\"rate limiting\"）漏召 | 强制 hybrid 为基线，任何单路方案只作为消融对照 |\n| 长文档切分 | 固定 512 token 切分把函数签名与实现切开、把表格腰斩，Recall@10 明显下降 | Markdown 按标题层级切、代码按 AST 切；父子块索引（子块检索、父块喂给 LLM） |\n| 跨语言 | 中文 query 检英文文档，早期多语模型掉点明显；BGE-M3/Qwen3 系多语对齐后缓解但代码注释混排仍弱 | 评测集必须含中英混合与\"中问英答\"子集；query 侧做双语改写 |\n| 术语/代码符号 | `getUserById` 被 tokenizer 拆碎，dense 相似度失真 | 稀疏路保留原始符号 + 标识符 camelCase/snake_case 拆分双写索引 |\n| 延迟与显存 | ColBERT 多向量存储约为 dense 的 30–100 倍（每 token 一个向量），MaxSim 计算使 P95 显著上升；8B 级 embedding 模型 FP16 需 ~16GB+ 显存 | ColBERT 只做 top-100 内的 late-interaction 重打分，不做全库检索；大模型走量化/TEI 批处理 |\n| 版本污染 | 旧版本文档语义几乎相同，dense 无法区分 v2/v3 API | 版本号必须是硬过滤元数据，不能指望向量区分 |\n\n---\n\n## 二、主流开源模型现状对比与选型\n\n### 2.1 核心模型规格【公开数据】\n\n| 模型 | 架构/参数 | 最大上下文 | 多向量能力 | 多语言/代码 | 许可证 | 关键榜单表现 |\n|---|---|---|---|---|---|---|\n| **BGE-M3** [1] | XLM-RoBERTa 底座，~568M | 8192 | dense+sparse+colbert 三合一 | 100+ 语言，代码一般 | MIT | MIRACL/MKQA 上发布时（2024）SOTA 级；MTEB 多语榜已被后来者超越 |\n| **Qwen3-Embedding-0.6B/4B/8B** [2] | Qwen3 decoder 底座，last-token pooling，支持 instruction-aware 与 MRL 自定义维度 | 32k | 仅 dense | 100+ 语言，代码能力强（继承 Qwen3 代码预训练） | Apache 2.0 | 8B 发布时（2025-06）MTEB multilingual 榜首（约 70.58），MTEB-Code 领先；0.6B 约为 8B 的 90%+ 效果但成本大幅降低 |\n| **Qwen3-Reranker-0.6B/4B/8B** [2] | cross-encoder，yes/no logit 打分 | 32k | — | 同上 | Apache 2.0 | 发布时在 MTEB-R/CMTEB-R/MMTEB-R 上超过 bge-reranker-v2-m3 与 jina-v2 |\n| **jina-reranker-v2-base-multilingual** [3] | ~278M cross-encoder | 1024（query+doc 合计，需注意截断） | — | 100+ 语言，明确宣称支持代码检索、function calling | CC-BY-NC-4.0（**商用需授权**） | BEIR 上优于同尺寸竞品；轻量、CPU 可跑 |\n| **jina-reranker-v3** [3] | ~0.6B，\"last but not late interaction\"，listwise 一次编码 query+多文档 | 长上下文（宣称 131k 级，待复核） | 类多向量交互 | 多语言+代码 | CC-BY-NC-4.0（待复核） | 发布时（2025 下半年）BEIR nDCG@10 约 61+，宣称超同级 cross-encoder；**具体数字需以模型卡复核** |\n| **bge-reranker-v2-m3** [1] | ~568M cross-encoder | 8192 | 另有 v2-gemma、layerwise/lightweight 变体 | 多语言 | Apache 2.0 | 长期作为开源 reranker 基线，稳定可靠 |\n| **jina-embeddings-v3 / v4** [3] | v3: 570M，8192 ctx，task-LoRA；v4: 3.8B 多模态（文本+图像），2048 ctx | 见左 | dense（+Matryoshka） | 多语言；v4 支持图文统一空间 | CC-BY-NC-4.0 | v3 发布时多语任务对标 mE5/BGE-M3；v4 主打视觉文档（PDF 截图检索） |\n| **gte-Qwen2-7B-instruct / multilingual-base** [4] | decoder / encoder 双系 | 32k / 8192 | dense（部分带 sparse） | 多语言+代码 | Apache 2.0 | MTEB 曾登顶；作为备选对照 |\n| **multilingual-e5-large-instruct** [5] | ~560M | 512 | dense | 多语言 | MIT | 短文本强，长文档场景受限 |\n\n> ⚠️ 待复核项：2026 年内是否有 Qwen3-Embedding 后继版本、jina v3 之后新版本、BGE 系列更新，本轮未能核验。选型流程中应加入\"上线前拉取最新 MTEB/C-MTEB 榜单快照\"步骤。\n\n### 2.2 推理成本与部署方式【公开数据 + 实测经验】\n\n- **BGE-M3**：FlagEmbedding 原生 / TEI / ONNX 均可；FP16 单卡 ~2GB，CPU 可跑但 sparse+colbert 全开时吞吐骤降。三合一输出建议用 FlagEmbedding 或 Milvus 官方 BGE-M3 封装。\n- **Qwen3-Embedding/Reranker**：官方推荐 vLLM / sentence-transformers / TEI；8B FP16 约 16GB 显存，INT8/AWQ 后单张 24GB 卡可服务；0.6B 可在消费级 GPU 甚至 CPU（ONNX）运行。**实测经验**：decoder 底座 embedding 吞吐低于同精度 encoder 模型，批量离线建索引务必开 continuous batching。\n- **Jina 系**：v2 reranker 极轻，CPU/ONNX 友好，适合做低成本第一级重排；但 **CC-BY-NC 许可是商用硬约束**，商业产品默认排除或购买授权。\n- **bge-reranker-v2-m3**：TEI 一行命令部署，Apache 2.0，是\"零许可风险\"默认选项。\n\n### 2.3 技术文档场景选型建议【设计建议】\n\n| 角色 | 首选 | 备选 | 理由 |\n|---|---|---|---|\n| 主力 embedding | Qwen3-Embedding-0.6B（性价比）/ 8B（质量上限） | BGE-M3（需 sparse/colbert 时）、gte-multilingual-base | 代码+32k 长上下文+Apache 2.0 |\n| 稀疏路 | BGE-M3 sparse 或 BM25（ES/OpenSearch） | SPLADE-v3（英文强、中文弱） | BM25 零成本兜底；BGE-M3 sparse 提供学习式词权 |\n| 一级 reranker | bge-reranker-v2-m3 | jina-reranker-v2（非商用） | 许可干净、8k 上下文覆盖父块 |\n| 二级精排 | Qwen3-Reranker-0.6B/4B | jina-reranker-v3（非商用、待复核） | listwise/长上下文对多跳证据聚合有利 |\n| 视觉文档（扫描 PDF/架构图） | jina-embeddings-v4 或 ColPali 类 | — | 仅在图文源占比高时引入 |\n\n---\n\n## 三、多源检索架构设计【设计建议】\n\n### 3.1 源接入与更新策略\n\n| 源 | 抓取方式 | 更新频率 | 权威度权重（初始） |\n|---|---|---|---|\n| 官方文档站/API 参考 | sitemap 爬取 + Markdown 源优先（很多站有 `.md` 端点或 llms.txt） | 每日增量 + 版本发布触发全量 | 1.0 |\n| GitHub 源码/README | Git clone + AST 解析；README/docs 目录走 Markdown 管线 | webhook（push/release） | 0.9（源码即事实） |\n| Issue/PR | GitHub API，按 state/label 过滤，保留 accepted answer 式评论 | 每日 | 0.6，closed+merged 加权 |\n| Stack Overflow/论坛 | API/数据转储，按票数与 accepted 标记过滤 | 每周 | 0.5 |\n| 论文/博客 | arXiv API + RSS 白名单 | 每周 | 0.4–0.7 按来源分级 |\n| Changelog/Release Notes | release feed | 事件驱动 | 1.0（版本仲裁依据） |\n| 内部知识库 | Confluence/Wiki API | 每日 | 0.8，但时效衰减更快 |\n\n### 3.2 解析、切分与层级索引\n\n- **解析**：HTML→trafilatura/Readability 去噪；PDF→版面感知解析（表格转 Markdown，公式保 LaTeX）；代码→tree-sitter 按函数/类 AST 切分，保留签名+docstring+所属文件路径。\n- **切分**：Markdown 按 H1–H3 层级切，目标子块 256–512 token、overlap 15%；父块=完整章节（≤2k token）。代码块禁止跨函数切断。\n- **层级索引三层**：① 子块（dense+sparse 检索单元）；② 父块（rerank 与喂 LLM 单元）；③ 章节/文档摘要向量（用于粗定位与多跳时的\"文档级路由\"）。\n- **元数据 schema（必填）**：`source_type, url, repo, version_range（semver 区间）, commit_sha, timestamp, lang, authority_score, heading_path, symbol_names[], parent_id, license`。版本号与时间戳是**硬过滤/加权字段**，不进向量。\n\n### 3.3 检索链路（Deep Research agentic loop）\n\n```\n用户任务\n → Planner：query decomposition（拆成 3–8 个子问题，标注版本/语言意图）\n → 每个子问题：\n    ├─ 元数据过滤（version_range、lang、source 白名单）\n    ├─ 多路召回：BM25(top50) ∥ dense(top50) ∥ [B"
+    },
+    {
+      "id": "HYB-03",
+      "category": "hybrid_research",
+      "mode": "baseline",
+      "elapsed_seconds": 185.27,
+      "report_chars": 3999,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 30,
+        "url_count": 7
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-HYB-03-717fe9",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 28115,
+          "completion_tokens": 6001,
+          "total_tokens": 34116,
+          "max_token_budget": 80000,
+          "tool_calls": 15,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 185.26,
+          "merged_active_seconds": 153.0061,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 193,
+              "completion_tokens": 0,
+              "total_tokens": 193,
+              "wall_clock_seconds": 5.9738,
+              "cumulative_seconds": 5.9738
+            },
+            "supervisor": {
+              "calls": 3,
+              "prompt_tokens": 5293,
+              "completion_tokens": 1691,
+              "total_tokens": 6984,
+              "wall_clock_seconds": 27.7694,
+              "cumulative_seconds": 27.7694
+            },
+            "researcher": {
+              "calls": 7,
+              "prompt_tokens": 21526,
+              "completion_tokens": 2263,
+              "total_tokens": 23789,
+              "wall_clock_seconds": 20.8731,
+              "cumulative_seconds": 31.7701
+            },
+            "web_search": {
+              "calls": 15,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 73.3921,
+              "cumulative_seconds": 120.9865
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 1103,
+              "completion_tokens": 2047,
+              "total_tokens": 3150,
+              "wall_clock_seconds": 31.4751,
+              "cumulative_seconds": 31.4751
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 2,
+        "citation_repairs_triggered": 0,
+        "prompt_injections_blocked": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 0.5,
+        "faithfulness_score": 7.5,
+        "structure_score": 8.5,
+        "overall_pass": false,
+        "rationale": "The report is well-structured and technically strong on the external-framework dimension: it accurately describes Mem0's ADD/UPDATE/DELETE/NOOP pipeline with expiration_date TTL, Zep/Graphiti's bi-temporal invalidation (valid_at/invalid_at vs created_at/expired_at), and Letta's memory blocks/archival/sleep-time compute, citing plausible primary sources (arXiv 2504.19413, 2501.13956, docs). Benchmark figures (LOCOMO ~26% improvement, DMR 94.8% vs MemGPT 93.4%, LongMemEval up to 18.5%) roughly match published claims, though '截至 2026 年底' is an unverifiable temporal claim and some latency rankings are asserted without direct evidence — hence faithfulness 7.5 rather than higher. However, key point 1 is only partially covered: the local three-layer model is reframed as session/topic/profile rather than event/behavior/profile, and the specific DQA vs SMR knowledge-action gap and dual-threshold state adjudication are entirely absent (only generic explicit ADD/UPDATE/DELETE/NOOP adjudication appears). Key point 3 misses: selection advice targets generic scenarios (SaaS assistants, enterprise audit, companion agents) but never addresses safety red-line vs format-preference scenarios, which was explicitly required. With 1 HIT + 1 PARTIAL out of 3 (~67%), the coverage threshold of >=70% is not met, so overall_pass=false despite adequate faithfulness.",
+        "judgements": [
+          {
+            "point": "结合本地三层记忆（事件/行为/画像）、DQA vs SMR 知行差距与双阈值状态裁决",
+            "verdict": "PARTIAL",
+            "evidence_quote": "本地实践将长期记忆拆为短期/会话层…中期/主题层…长期/画像层…更新必须显式裁决（新事实到达时对旧卡片做 ADD/UPDATE/DELETE/NOOP 判定）"
+          },
+          {
+            "point": "结合外部资料分析 Mem0、Zep/Graphiti 或 Letta 的记忆模型与时效处理机制",
+            "verdict": "HIT",
+            "evidence_quote": "bi-temporal：valid_at/invalid_at（事实有效期）与 created_at/expired_at（系统记录期）分离…Mem0：expiration_date 属'到期删除'式 TTL…Letta：无原生时效机制"
+          },
+          {
+            "point": "总结在安全红线与格式偏好场景下的架构选型建议",
+            "verdict": "MISS",
+            "evidence_quote": "Mem0：轻量 SaaS/个性化助手首选…Zep/Graphiti：企业级、需审计与时间回溯的场景…Letta：长程自主 agent、人格化陪伴场景合适"
+          }
+        ]
+      },
+      "report_preview": "# Mem0、Zep/Graphiti 与 Letta：三层记忆治理视角下的系统对比\n\n## 一、本地三层治理经验作为评估基线\n\n本地实践将长期记忆拆为**短期/会话层**（原始轮次，滚动窗口+摘要压缩）、**中期/主题层**（按话题聚合的事实卡片，带来源与置信度）、**长期/画像层**（稳定偏好与身份属性，低频提炼、高门槛写入）。核心纪律有三：**更新必须显式裁决**（新事实到达时对旧卡片做 ADD/UPDATE/DELETE/NOOP 判定，禁止盲目追加）；**时效必须可失效**（每条事实携带生效区间而非仅创建时间，过期即从召回索引剔除但保留审计副本）；**召回必须多路**（语义向量+关键词+关联跳转，避免\"无关键词即失忆\"）。下文以此为标尺衡量三个框架 [1][2][3]。\n\n## 二、架构速览（截至 2026 年底）\n\n| 维度 | Mem0 | Zep / Graphiti | Letta (MemGPT) |\n|---|---|---|---|\n| 存储形态 | 向量库为主 + 可选图存储（Neo4j/Memgraph 等）混合 | 双时序知识图谱：episode→entity→edge，社区聚类 | 分层 memory blocks（core/human/persona）+ archival + recall |\n| 写入管线 | LLM 抽取候选事实→与近邻旧记忆比对→输出 ADD/UPDATE/DELETE/NOOP | LLM 抽实体/关系→矛盾检测→旧边 invalidation，新边带 valid_at | Agent 自主调用工具改写块（replace/insert/rethink），sleep-time agent 异步整理 |\n| 检索 | 语义向量 top-k + 图关系扩展 | 语义+BM25+图遍历混合重排 | Agent 主动分页调取（",
+      "final_report": "# Mem0、Zep/Graphiti 与 Letta：三层记忆治理视角下的系统对比\n\n## 一、本地三层治理经验作为评估基线\n\n本地实践将长期记忆拆为**短期/会话层**（原始轮次，滚动窗口+摘要压缩）、**中期/主题层**（按话题聚合的事实卡片，带来源与置信度）、**长期/画像层**（稳定偏好与身份属性，低频提炼、高门槛写入）。核心纪律有三：**更新必须显式裁决**（新事实到达时对旧卡片做 ADD/UPDATE/DELETE/NOOP 判定，禁止盲目追加）；**时效必须可失效**（每条事实携带生效区间而非仅创建时间，过期即从召回索引剔除但保留审计副本）；**召回必须多路**（语义向量+关键词+关联跳转，避免\"无关键词即失忆\"）。下文以此为标尺衡量三个框架 [1][2][3]。\n\n## 二、架构速览（截至 2026 年底）\n\n| 维度 | Mem0 | Zep / Graphiti | Letta (MemGPT) |\n|---|---|---|---|\n| 存储形态 | 向量库为主 + 可选图存储（Neo4j/Memgraph 等）混合 | 双时序知识图谱：episode→entity→edge，社区聚类 | 分层 memory blocks（core/human/persona）+ archival + recall |\n| 写入管线 | LLM 抽取候选事实→与近邻旧记忆比对→输出 ADD/UPDATE/DELETE/NOOP | LLM 抽实体/关系→矛盾检测→旧边 invalidation，新边带 valid_at | Agent 自主调用工具改写块（replace/insert/rethink），sleep-time agent 异步整理 |\n| 检索 | 语义向量 top-k + 图关系扩展 | 语义+BM25+图遍历混合重排 | Agent 主动分页调取（conversation_search / archival_memory_search） |\n| 时间模型 | created_at/updated_at，支持 expiration_date | bi-temporal：valid_at/invalid_at（事实有效期）与 created_at/expired_at（系统记录期）分离 | 无原生 TTL，靠 agent 自行判断与覆写 |\n\n[1][2][3][4]\n\n## 三、维度一：状态更新覆盖\n\n**Mem0** 的 UPDATE/DELETE 决策由 LLM 在写入时基于向量近邻做出，工程上最接近本地\"显式裁决\"纪律；但候选集受 top-k 限制，语义漂移的旧事实（如\"住北京\"→\"搬到上海\"表述差异大）可能漏检，产生**旧状态残留**；LLM 误判也会把互补事实当冲突而**错误覆盖**。图模式可缓解部分实体级冲突，但一致性依赖抽取质量 [1][5]。\n\n**Zep/Graphiti** 最强：新边写入时做矛盾检测，对语义冲突的旧边执行 **temporal invalidation**——不删除而是打上 invalid_at，实现完整**事实版本化**，历史可回溯、当前态唯一，几乎消除残留问题；代价是每次写入多一轮 LLM 矛盾判定，写入延迟与 token 开销最高 [2][6]。\n\n**Letta** 把更新责任交给 agent 本身：core memory block 用 replace 全量覆写，天然\"最新即真相\"，无残留；但覆写粒度粗，容易连带丢失块内其他有效信息，且 agent 忘记调用工具时旧状态长期滞留。sleep-time compute 让后台 agent 定期重整块内容，缓解遗漏但引入最终一致窗口 [3][7]。\n\n## 四、维度二：时效过期\n\n- **Mem0**：expiration_date 属\"到期删除\"式 TTL，简单直接，但缺乏\"事实何时在现实中失效\"的建模——用户 2025 年的职位若未设 TTL 会被永久召回；无区间查询能力 [1]。\n- **Zep/Graphiti**：双时序是三者中唯一严格区分\"事实有效期\"与\"系统知晓期\"的方案，支持 as-of 查询（\"2025 年 6 月时用户的状态\"），invalidated 边默认不进召回，**过期误召率最低**；但 invalid_at 依赖 LLM 推断，隐式过期（无人明说\"已离职\"）仍可能漏标 [2][6]。\n- **Letta**：无原生时效机制，过期信息是否召回完全取决于 agent 是否主动清理 archival；archival 只增不减时，陈旧片段会持续被分页检索命中，是三者中**过期误召风险最高**的 [3]。\n\n对照本地经验：中期/主题层最需要 Zep 式区间失效；画像层可用 Mem0 式 TTL+定期提炼；Letta 需外挂本地淘汰策略补齐。\n\n## 五、维度三：隐式召回\n\n**Mem0** 靠 embedding 语义匹配，同义改写召回好，但多跳关联（\"用户女儿的钢琴老师\"）依赖图模式且深度有限。**Zep** 的语义+BM25+图 BFS 混合检索加 rerank，能沿实体边做多跳扩散，隐含关联召回最强，社区摘要还支持全局性问题；混合管线使 P95 检索延迟高于纯向量方案但仍在亚秒级 [2][6]。**Letta** 独辟蹊径：不做被动相似度召回，而由 agent 推理\"我可能需要什么\"再分页调取，理论上可完成任意深度的自主多跳，但每跳消耗一轮 LLM 调用，**延迟与 token 成本随跳数线性增长**，且召回成败取决于模型规划能力，方差大 [3][7]。\n\n基准侧：Mem0 报告 LOCOMO 上相对全上下文基线准确率提升约 26%、p95 延迟降约 91%、token 省 90%+ [5]；Zep 报告 DMR 94.8%（MemGPT 93.4%）、LongMemEval 准确率提升至多 18.5% 且响应延迟降约 90% [6]。注意两者基准不同、口径各异，不可直接横比。\n\n## 六、可对照评估指标\n\n| 指标 | 定义 | 预期排序 |\n|---|---|---|\n| 更新一致性 | 冲突事实注入后旧值残留率 | Zep > Mem0 > Letta |\n| 过期误召率 | 已失效事实在 top-k 中出现比例 | Zep < Mem0 < Letta |\n| 隐式召回精度 | 无关键词重叠的多跳问答 Recall@k | Zep ≈ Letta(高预算) > Mem0 |\n| 写入开销 | 每次 ingest 的 LLM 调用/token | Mem0 < Letta(同步) < Zep |\n| 检索延迟 | P95 端到端 | Mem0 < Zep << Letta(多跳) |\n\n建议自建含\"改口/搬家/换工作/隐式过期\"四类探针的回归集，按三层分别统计。\n\n## 七、适用场景与改进建议\n\n- **Mem0**：轻量 SaaS/个性化助手首选，接入成本低。借鉴建议：给 UPDATE 判定加实体归一化前置步骤降低漏检；为中期事实补 valid_at 字段而非仅 TTL。\n- **Zep/Graphiti**：企业级、需审计与时间回溯的场景（客服、医疗、金融）最优。局限是图运维与写入成本；可对低价值 episode 降级为纯向量存储控本。\n- **Letta**：长程自主 agent、人格化陪伴场景合适，memory blocks 天然对应本地\"画像层\"。建议：archival 外挂 TTL/失效标签，用 sleep-time agent 执行本地式\"提炼→淘汰\"闭环，并限制分页跳数上限控制延迟。\n\n**融合方案**：以本地三层为骨架——会话层用 Letta 式块内自管理，主题层接 Graphiti 双时序图保证更新与时效正确性，画像层用 Mem0 式轻量提炼+TTL，三层间以显式晋升/降级规则流转，可同时获得三家的长处并规避各自短板。\n\n### Sources\n[1] Mem0 Documentation — Memory Operations & Graph Memory: https://docs.mem0.ai/\n[2] Graphiti GitHub Repository (getzep/graphiti): https://github.com/getzep/graphiti\n[3] Letta Documentation — Memory Blocks & Archival Memory: https://docs.letta.com/\n[4] MemGPT: Towards LLMs as Operating Systems (arXiv:2310.08560): https://arxiv.org/abs/2310.08560\n[5] Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory (arXiv:2504.19413): https://arxiv.org/abs/2504.19413\n[6] Zep: A Temporal Knowledge Graph Architecture for Agent Memory (arXiv:2501.13956): https://arxiv.org/abs/2501.13956\n[7] Letta Blog — Sleep-time Compute: https://www.letta.com/blog/sleep-time-compute"
+    }
+  ]
+}

@@ -1,0 +1,172 @@
+# ==============================================================================
+# Open Deep Research Pro - 百炼免费百万额度优先 · 三厂商异构分级 API 池
+# ==============================================================================
+# 百炼优先使用你账号里自带 1M 免费额度且已开启「用完即停」的 4 个最新主力模型（¥0 扣费）：
+#   - fast     档（网页摘要 / 笔记压缩 / 意图澄清）     : 百炼 deepseek-v4.1-flash (1M 免费) -> 智谱免费 -> 硅基 7B
+#   - balanced 档（Researcher 工具循环 / 规划 / 常规总控）: 百炼 qwen4-35b-a3b (1M 免费) -> 百炼 qwen3.8-27b (1M 免费) -> 硅基 DeepSeek-V3
+#   - strong   档（高复杂总控 / 最终深度报告 / 裁判）     : 百炼 qwen4-max (1M 免费旗舰) -> 硅基 DeepSeek-V3 -> 硅基 72B -> 智谱免费
+#
+# 已彻底移除不在免费名单中的老版 qwen-flash / qwen-plus / qwen-max，杜绝产生按量计费。
+# ==============================================================================
+
+endpoints:
+  # -------------------------
+  # Tier 1: FAST（极速免费档：网页摘要、笔记压缩、意图澄清）
+  # -------------------------
+  - name: bailian-deepseek-v41-flash-free
+    provider: dashscope
+    model: deepseek-v4.1-flash
+    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    api_key_env: DASHSCOPE_API_KEY
+    tier: fast
+    priority: 1
+    input_price_rmb_1m: 0.0
+    output_price_rmb_1m: 0.0
+    structured_method: function_calling
+    enable_thinking: false
+
+  - name: zhipu-glm4-flash-250414-fast
+    provider: zhipu
+    model: glm-4-flash-250414
+    base_url: https://open.bigmodel.cn/api/paas/v4
+    api_key_env: ZHIPU_API_KEY
+    tier: fast
+    priority: 10
+    input_price_rmb_1m: 0.0
+    output_price_rmb_1m: 0.0
+    structured_method: function_calling
+
+  - name: siliconflow-qwen25-7b-fast
+    provider: siliconflow
+    model: Qwen/Qwen2.5-7B-Instruct
+    base_url: https://api.siliconflow.cn/v1
+    api_key_env: SILICONFLOW_API_KEY
+    tier: fast
+    priority: 15
+    input_price_rmb_1m: 0.0
+    output_price_rmb_1m: 0.0
+    structured_method: function_calling
+
+  # -------------------------
+  # Tier 2: BALANCED（高性价比 Tool-Calling 主力档：Researcher 循环、Planning、常规 Supervisor、引用修复）
+  # -------------------------
+  - name: bailian-qwen4-35b-a3b-free
+    provider: dashscope
+    model: qwen4-35b-a3b
+    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    api_key_env: DASHSCOPE_API_KEY
+    tier: balanced
+    priority: 1
+    input_price_rmb_1m: 0.0
+    output_price_rmb_1m: 0.0
+    structured_method: function_calling
+    enable_thinking: false
+
+  - name: bailian-qwen38-27b-free
+    provider: dashscope
+    model: qwen3.8-27b
+    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    api_key_env: DASHSCOPE_API_KEY
+    tier: balanced
+    priority: 2
+    input_price_rmb_1m: 0.0
+    output_price_rmb_1m: 0.0
+    structured_method: function_calling
+    enable_thinking: false
+
+  - name: siliconflow-deepseek-v3-balanced
+    provider: siliconflow
+    model: deepseek-ai/DeepSeek-V3
+    base_url: https://api.siliconflow.cn/v1
+    api_key_env: SILICONFLOW_API_KEY
+    tier: balanced
+    priority: 10
+    input_price_rmb_1m: 2.00
+    output_price_rmb_1m: 8.00
+    structured_method: function_calling
+
+  - name: zhipu-glm4-flash-250414-balanced
+    provider: zhipu
+    model: glm-4-flash-250414
+    base_url: https://open.bigmodel.cn/api/paas/v4
+    api_key_env: ZHIPU_API_KEY
+    tier: balanced
+    priority: 20
+    input_price_rmb_1m: 0.0
+    output_price_rmb_1m: 0.0
+    structured_method: function_calling
+
+  # -------------------------
+  # Tier 3: STRONG（旗舰深度综合档：高复杂 Supervisor、Final Report 撰写、高复杂 Judge）
+  # -------------------------
+  - name: bailian-qwen4-max-free
+    provider: dashscope
+    model: qwen4-max
+    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    api_key_env: DASHSCOPE_API_KEY
+    tier: strong
+    priority: 1
+    input_price_rmb_1m: 0.0
+    output_price_rmb_1m: 0.0
+    structured_method: function_calling
+    enable_thinking: false
+
+  - name: siliconflow-deepseek-v3-strong
+    provider: siliconflow
+    model: deepseek-ai/DeepSeek-V3
+    base_url: https://api.siliconflow.cn/v1
+    api_key_env: SILICONFLOW_API_KEY
+    tier: strong
+    priority: 10
+    input_price_rmb_1m: 2.00
+    output_price_rmb_1m: 8.00
+    structured_method: function_calling
+
+  - name: siliconflow-qwen25-72b-strong
+    provider: siliconflow
+    model: Qwen/Qwen2.5-72B-Instruct
+    base_url: https://api.siliconflow.cn/v1
+    api_key_env: SILICONFLOW_API_KEY
+    tier: strong
+    priority: 15
+    input_price_rmb_1m: 4.13
+    output_price_rmb_1m: 4.13
+    structured_method: function_calling
+
+  - name: zhipu-glm4-flash-250414-strong
+    provider: zhipu
+    model: glm-4-flash-250414
+    base_url: https://open.bigmodel.cn/api/paas/v4
+    api_key_env: ZHIPU_API_KEY
+    tier: strong
+    priority: 30
+    input_price_rmb_1m: 0.0
+    output_price_rmb_1m: 0.0
+    structured_method: function_calling
+
+  # -------------------------
+  # 可选扩展（按需设 enabled: true 即可热加入）
+  # -------------------------
+  - name: deepseek-official-strong
+    provider: deepseek
+    model: deepseek-chat
+    base_url: https://api.deepseek.com
+    api_key_env: DEEPSEEK_API_KEY
+    tier: strong
+    priority: 25
+    enabled: false
+    input_price_rmb_1m: 2.00
+    output_price_rmb_1m: 8.00
+    structured_method: function_calling
+
+  - name: ollama-local-qwen
+    provider: ollama
+    model: qwen2.5:7b
+    base_url: http://127.0.0.1:11434/v1
+    api_key_env: NONE
+    tier: fast
+    priority: 99
+    enabled: false
+    input_price_rmb_1m: 0.0
+    output_price_rmb_1m: 0.0
+    structured_method: function_calling

@@ -1,0 +1,58 @@
+{
+  "num_queries": 20,
+  "num_chunks": 49,
+  "dense_backend": "neural:BAAI/bge-m3",
+  "rerank_backend": "neural:BAAI/bge-reranker-v2-m3",
+  "top_k": 5,
+  "candidate_pool": 20,
+  "modes": {
+    "dense": {
+      "hit_at_k": 0.95,
+      "all_evidence_recall": 0.5,
+      "avg_doc_recall": 0.7417,
+      "mrr_at_k": 0.8917,
+      "avg_latency_ms": 350.96,
+      "all_evidence_count": "10/20"
+    },
+    "bm25": {
+      "hit_at_k": 1.0,
+      "all_evidence_recall": 0.65,
+      "avg_doc_recall": 0.825,
+      "mrr_at_k": 0.925,
+      "avg_latency_ms": 2.81,
+      "all_evidence_count": "13/20"
+    },
+    "hybrid": {
+      "hit_at_k": 1.0,
+      "all_evidence_recall": 0.6,
+      "avg_doc_recall": 0.8167,
+      "mrr_at_k": 0.95,
+      "avg_latency_ms": 1.57,
+      "all_evidence_count": "12/20"
+    },
+    "hybrid_rerank": {
+      "hit_at_k": 1.0,
+      "all_evidence_recall": 0.65,
+      "avg_doc_recall": 0.8333,
+      "mrr_at_k": 0.9667,
+      "avg_latency_ms": 526.63,
+      "all_evidence_count": "13/20"
+    },
+    "hybrid_diverse": {
+      "hit_at_k": 1.0,
+      "all_evidence_recall": 0.75,
+      "avg_doc_recall": 0.8833,
+      "mrr_at_k": 0.95,
+      "avg_latency_ms": 3.06,
+      "all_evidence_count": "15/20"
+    },
+    "hybrid_rerank_diverse": {
+      "hit_at_k": 1.0,
+      "all_evidence_recall": 0.8,
+      "avg_doc_recall": 0.9083,
+      "mrr_at_k": 0.9667,
+      "avg_latency_ms": 1.65,
+      "all_evidence_count": "16/20"
+    }
+  }
+}

@@ -1,0 +1,274 @@
+{
+  "summary": {
+    "count": 2,
+    "errors": 0,
+    "pass_rate": 1.0,
+    "pass_count": "2/2",
+    "avg_key_point_coverage": 0.9375,
+    "avg_faithfulness": 8.5,
+    "avg_tokens": 388612.0,
+    "avg_latency_s": 97.86,
+    "avg_valid_citation_rate": null,
+    "total_citation_hallucinations": 0,
+    "avg_query_dedup_hit_rate": 0.0,
+    "total_early_stops": 0
+  },
+  "items": [
+    {
+      "id": "KB-01",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 95.71,
+      "report_chars": 18088,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 43,
+        "url_count": 0
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-01-7de770",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 285147,
+          "completion_tokens": 51350,
+          "total_tokens": 336497,
+          "max_token_budget": 80000,
+          "tool_calls": 41,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 95.703,
+          "merged_active_seconds": 95.6605,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 200,
+              "completion_tokens": 0,
+              "total_tokens": 200,
+              "wall_clock_seconds": 3.7426,
+              "cumulative_seconds": 3.7426
+            },
+            "supervisor": {
+              "calls": 4,
+              "prompt_tokens": 54624,
+              "completion_tokens": 1717,
+              "total_tokens": 56341,
+              "wall_clock_seconds": 11.8302,
+              "cumulative_seconds": 11.8302
+            },
+            "researcher": {
+              "calls": 12,
+              "prompt_tokens": 136882,
+              "completion_tokens": 18349,
+              "total_tokens": 155231,
+              "wall_clock_seconds": 39.1212,
+              "cumulative_seconds": 82.7231
+            },
+            "local_kb_search": {
+              "calls": 41,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 0.0582,
+              "cumulative_seconds": 0.0582
+            },
+            "compression": {
+              "calls": 3,
+              "prompt_tokens": 69215,
+              "completion_tokens": 23092,
+              "total_tokens": 92307,
+              "wall_clock_seconds": 43.0296,
+              "cumulative_seconds": 60.5216
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 24226,
+              "completion_tokens": 8192,
+              "total_tokens": 32418,
+              "wall_clock_seconds": 22.444,
+              "cumulative_seconds": 22.444
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 0.875,
+        "faithfulness_score": 8.5,
+        "structure_score": 8.5,
+        "overall_pass": true,
+        "rationale": "报告准确覆盖了崩溃窗口、At-Least-Once 重放、读型幂等缓存键、写型事务共置以及锁不包裹长 I/O 等核心要求，并给出较完整的服务端幂等状态机、租约、回放与对账方案。主要不足是锁粒度设计未明确拆分为“会话顺序锁、干预/接管锁、Checkpoint 持久化锁”三类，且“锁在 Checkpoint 落盘后释放”的表述与“不包裹长耗时 I/O”存在一定张力；此外部分实现细节（如写单业务与回执事务的伪代码）仍可更严谨。整体达到通过标准。",
+        "judgements": [
+          {
+            "point": "LangGraph Checkpointer 在节点返回后才落盘，崩溃恢复会触发 At-Least-Once 节点重放导致重复扣费或重复写入",
+            "verdict": "HIT",
+            "evidence_quote": "LangGraph 的 Checkpointer 在节点返回后才会持久化当前 Superstep 状态……恢复执行会重放该节点……语义为 At-Least-Once……重复扣费、重复写单"
+          },
+          {
+            "point": "读型工具通过 sha256(thread_id + node/tool + canonical_args) 落盘幂等缓存实现零重复扣费",
+            "verdict": "HIT",
+            "evidence_quote": "cache_key = sha256(f\"{thread_id}:{tool_name}:{canonical_json(args)}\")……结果落盘到独立幂等缓存表，重放直接命中（目标 0 重复 API 扣费）"
+          },
+          {
+            "point": "写型工具需将业务写入与回执置于同一数据库事务中",
+            "verdict": "HIT",
+            "evidence_quote": "写型工具必须将业务写入与命令回执置于同一数据库事务……idempotency_record 的 succeeded 更新与订单表 INSERT 必须在同一个事务里提交"
+          },
+          {
+            "point": "并发锁拆分为会话顺序锁、干预/接管锁与 Checkpoint 持久化锁，不包裹长耗时 I/O",
+            "verdict": "PARTIAL",
+            "evidence_quote": "并发锁必须按职责拆分粒度，禁止全局粗锁；且绝不用锁包裹耗时数十秒的外部 LLM/搜索 I/O……锁必须在 Checkpoint 落盘之后才释放"
+          }
+        ]
+      },
+      "report_preview": "# LangGraph 长程多 Agent 系统崩溃一致性技术研究简报\n\n**场景**：节点在调用外部搜索或写单后、Checkpoint 落盘前发生进程崩溃\n\n**核心结论**：该崩溃窗口是 LangGraph 的固有语义（Checkpointer 在节点返回后才持久化 Superstep 状态），锁无法消除它，只能靠**确定性幂等键 + 意图日志 + 服务端幂等缓存 + 事务共置**消除重复副作用；锁的职责是\"防并发\"，幂等键的职责是\"防重放\"，二者正交不可互替。\n\n---\n\n## 1. 故障机理与风险分析\n\n### 1.1 崩溃窗口的精确边界\n\nLangGraph 的 Checkpointer 在**节点返回后**才会持久化当前 Superstep 状态。如果在\"外部工具已产生副作用（如扣费检索、写入订单/工单）\"之后、Checkpoint 落盘之前发生进程 OOM 或网络断连，恢复执行会**重放该节点** [1]。\n\n由此推出三条关键事实：\n\n1. **checkpoint 粒度 = super-step 边界，不是节点内**。单个节点内部若包含多次外部调用（多次搜索、多次写库），这些调用全部落在同一个\"未持久化窗口\"内——节点中途崩溃时，该节点已完成的全部外部副作用都会随节点一起被重放。\n2. **语义为 At-Least-Once**。已 checkpoint 的 super-step 不回放；未 checkpoint 的当前节点整体重放 [1]。\n3. **durability 档位不能把粒度细化到节点内部**。无论落盘是同步等待还是异步/延迟，最细粒度也只能到 super-step 边界，因此幂等兜底方案在任何 durability 档位下都必需。\n\n### 1.2 一致性问题的完整清单\n\n| 问题类别 | 具体表现 | 触发条件 |\n|---|---|---"
+    },
+    {
+      "id": "KB-02",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 100.02,
+      "report_chars": 15030,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 60,
+        "url_count": 0
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-02-44d3f2",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 380630,
+          "completion_tokens": 60097,
+          "total_tokens": 440727,
+          "max_token_budget": 80000,
+          "tool_calls": 49,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 100.013,
+          "merged_active_seconds": 99.9662,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 196,
+              "completion_tokens": 0,
+              "total_tokens": 196,
+              "wall_clock_seconds": 5.1312,
+              "cumulative_seconds": 5.1312
+            },
+            "supervisor": {
+              "calls": 4,
+              "prompt_tokens": 56492,
+              "completion_tokens": 1880,
+              "total_tokens": 58372,
+              "wall_clock_seconds": 12.9907,
+              "cumulative_seconds": 12.9907
+            },
+            "researcher": {
+              "calls": 15,
+              "prompt_tokens": 210206,
+              "completion_tokens": 26240,
+              "total_tokens": 236446,
+              "wall_clock_seconds": 40.0282,
+              "cumulative_seconds": 116.7461
+            },
+            "local_kb_search": {
+              "calls": 49,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 0.0315,
+              "cumulative_seconds": 0.0315
+            },
+            "compression": {
+              "calls": 3,
+              "prompt_tokens": 88763,
+              "completion_tokens": 23785,
+              "total_tokens": 112548,
+              "wall_clock_seconds": 20.9679,
+              "cumulative_seconds": 58.0964
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 24973,
+              "completion_tokens": 8192,
+              "total_tokens": 33165,
+              "wall_clock_seconds": 22.5847,
+              "cumulative_seconds": 22.5847
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 1.0,
+        "faithfulness_score": 8.5,
+        "structure_score": 8.5,
+        "overall_pass": true,
+        "rationale": "四个预期关键点均被清晰、准确覆盖：RRF 公式与默认参数及量纲理由完整；Cross-Encoder 逐条打分导致同源相似切片挤占 Top-5 的机制有明确说明；512-token 截断丢结论表与 450–900ms 延迟均给出；标题层级感知分块参数与 Contextual Header 前缀完整。报告结构清晰、根因分类充分，虽部分公开文献标注为“待核对”且存在少量外推，但不影响核心结论的忠实度与通过判定。",
+        "judgements": [
+          {
+            "point": "RRF 推荐公式及默认参数 k=60、w_dense=0.6、w_bm25=0.4，避免量纲不一致",
+            "verdict": "HIT",
+            "evidence_quote": "score(d) = w_dense / (k + rank_dense(d)) + w_bm25 / (k + rank_bm25(d)) ... k = 60，w_dense = 0.6，w_bm25 = 0.4 ... 不建议对 Dense 余弦相似度与 BM25 得分做线性加权，理由是\"两者量纲和分布漂移严重\""
+          },
+          {
+            "point": "Cross-Encoder 逐条独立打分会把同一文档相似切片挤进 Top-5，破坏多证据互补性",
+            "verdict": "HIT",
+            "evidence_quote": "Cross-Encoder 逐条独立打分，倾向于把同一文档中高度相似的 3 个切片都排进 Top-5，挤掉回答另一半子问题所需的互补证据"
+          },
+          {
+            "point": "存在 512-token 截断丢结论表及 450-900ms 延迟惩罚",
+            "verdict": "HIT",
+            "evidence_quote": "512-token 截断会丢弃长文档末尾的结论表；CPU 环境下对 20 条候选重排增加 450–900ms 延迟"
+          },
+          {
+            "point": "Markdown 文档推荐标题层级感知分块（350-600 字符、重叠 60-80 字符）并加 Contextual Header 前缀",
+            "verdict": "HIT",
+            "evidence_quote": "优先按 ## / ### 标题层级切分 ... 目标块长 350–600 字符 ... 重叠（overlap）60–80 字符 ... 每块头部注入 文档标题 + 章节路径（Contextual Header）"
+          }
+        ]
+      },
+      "report_preview": "# 多证据组合型深度研究任务中 Cross-Encoder 重排导致性能退化的机制、根因与配套分块策略\n\n## 摘要\n\n在纯 Dense+BM25 的 RRF 融合之后引入 Cross-Encoder 重排，在单证据事实问答上通常带来 Top-1 精确率 **+4% ~ +7%** 的收益，但在**多证据组合型深度研究任务**上可能不涨反降 [1]。核心判断是：**RRF 解决\"多路召回的互补性聚合\"，Cross-Encoder 解决\"单条 query-passage 的局部相关性精排\"**；当任务目标从\"找到一条最相关片段\"变为\"覆盖并组合多条互补证据\"时，Cross-Encoder 的逐条独立打分目标函数与任务的集合级覆盖目标发生**结构性错配**，叠加 512-token 截断、候选池召回上限、分数校准与融合方式不当，共同构成退化根因。本文给出参数基线、根因分类、分块策略、诊断协议与改进方案。\n\n---\n\n## 1. 多证据组合型深度研究任务的特征及其对重排目标与评价指标的约束\n\n### 1.1 任务特征\n\n多证据组合型（Multi-Evidence）深度研究任务的核心特征是：**答案依赖跨文档、跨段落聚合多个互补证据，而非单一高相关片段**。内部知识库对该类任务的失效模式有直接刻画：\n\n> Cross-Encoder 逐条独立打分，倾向于把**同一文档中高度相似的 3 个切片**都排进 Top-5，挤掉回答另一半子问题所需的**互补证据** [1]。\n\n这条证据同时揭示三点：\n\n1. **答案依赖\"覆盖 + 组合\"**——Top-5 被同源相似切片占满，即意味着另一半子问题无证据可用；\n2. **\"同一文档的多个切片\"是天然冗余来源**，说明分块粒度与去重策略必须联动；\n3. **评价指标必须是集合级而非单点级**——知识库明确使用「**多证据全满足率（All-Ev"
+    }
+  ]
+}

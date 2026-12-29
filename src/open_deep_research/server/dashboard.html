@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open Deep Research Pro · 实时多 Agent 深度研究控制台</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121933;
+      --panel-2: #182244;
+      --border: #263464;
+      --text: #e6ecf8;
+      --muted: #8ea0c8;
+      --accent: #4f8cff;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(18, 25, 51, 0.92);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    header h1 { font-size: 18px; margin: 0; letter-spacing: 0.3px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--muted);
+    }
+    .badge.ok { color: var(--green); border-color: rgba(34,197,94,0.4); background: rgba(34,197,94,0.1); }
+    .badge.warn { color: var(--amber); border-color: rgba(245,158,11,0.4); background: rgba(245,158,11,0.1); }
+    .badge.err { color: var(--red); border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.1); }
+    .layout {
+      display: grid;
+      grid-template-columns: 360px 1fr 330px;
+      gap: 16px;
+      padding: 16px 20px;
+      max-width: 1680px;
+      margin: 0 auto;
+    }
+    @media (max-width: 1180px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      font-size: 14px;
+      margin: 0 0 12px 0;
+      color: #c7d5f6;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    textarea, select, input[type="text"] {
+      width: 100%;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+    textarea { min-height: 92px; resize: vertical; }
+    .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+    label.chk { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; cursor: pointer; }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.92; }
+    button.secondary { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+    button.warn-btn { background: rgba(245,158,11,0.18); border: 1px solid var(--amber); color: #fcd34d; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .timeline {
+      max-height: 360px;
+      overflow-y: auto;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .ev-item {
+      background: var(--panel-2);
+      border-left: 3px solid var(--accent);
+      border-radius: 6px;
+      padding: 7px 10px;
+    }
+    .ev-item.done { border-left-color: var(--green); }
+    .ev-item.warn { border-left-color: var(--amber); }
+    .ev-item.err { border-left-color: var(--red); }
+    .ev-head { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+    .report-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      min-height: 440px;
+      max-height: 680px;
+      overflow-y: auto;
+      font-size: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .cite-pill {
+      display: inline-block;
+      background: rgba(79, 140, 255, 0.2);
+      color: #93c5fd;
+      border: 1px solid rgba(79, 140, 255, 0.45);
+      border-radius: 5px;
+      padding: 0 5px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .cite-pill:hover { background: rgba(79, 140, 255, 0.4); }
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .metric-tile {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .metric-tile .k { font-size: 11px; color: var(--muted); }
+    .metric-tile .v { font-size: 16px; font-weight: 700; margin-top: 2px; }
+    .ep-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--panel-2);
+      margin-bottom: 6px;
+      font-size: 11.5px;
+    }
+    .hitl-box {
+      display: none;
+      border: 1px solid var(--amber);
+      background: rgba(245, 158, 11, 0.08);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .ev-drawer {
+      font-size: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Open Deep Research Pro <span class="badge ok">LangGraph 1.x · Multi-Provider Pool</span></h1>
+    </div>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <span id="connStatus" class="badge">SSE Idle</span>
+      <span id="lastEvBadge" class="badge">Last-Event-ID: 0</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Left Column: Controls & Live SSE Timeline -->
+    <div>
+      <div class="card">
+        <h2>发起深度研究任务</h2>
+        <textarea id="queryInput">在 LangGraph 长程多 Agent 系统中，如果节点在调用外部搜索后、Checkpoint 落盘前崩溃，如何通过幂等缓存与细粒度锁实现零重复扣费恢复？</textarea>
+        <div class="row">
+          <select id="searchApi" style="flex:1;">
+            <option value="hybrid">hybrid（本地 BGE-M3+BM25 + 联网 + ArXiv）</option>
+            <option value="local_kb" selected>local_kb（本地混合知识库 · 极速）</option>
+            <option value="duckduckgo">duckduckgo（纯免费联网）</option>
+          </select>
+        </div>
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="proMode" checked /> 开启 Pro 全套治理</label>
+          <label class="chk"><input type="checkbox" id="hitlMode" /> 开启 HITL 大纲人工审批</label>
+        </div>
+        <div id="tokenRow" class="row" style="display:none;">
+          <input type="text" id="demoTokenInput" placeholder="公网演示口令（X-Demo-Token）" />
+        </div>
+        <div class="row">
+          <button id="startBtn" onclick="startResearch()">启动研究</button>
+          <button id="reconnectBtn" class="warn-btn" onclick="simulateReconnect()" disabled>模拟断线重连 (Last-Event-ID)</button>
+        </div>
+        <div id="quotaHint" style="font-size:11px; color:#8ea0c8; margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
+        <h2>零消耗样板报告直览 <span class="badge ok">0 Token</span></h2>
+        <div id="showcaseBtns" style="display:flex; flex-direction:column; gap:6px;"></div>
+      </div>
+
+      <div id="hitlBox" class="hitl-box">
+        <div style="font-weight:700; color:#fcd34d; margin-bottom:6px;">⏸ HITL 人工介入：研究大纲待确认</div>
+        <textarea id="hitlBrief" style="min-height:80px;"></textarea>
+        <div class="row">
+          <button onclick="approvePlan()">批准并继续执行子 Agent</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>多 Agent 实时 SSE 事件流 <span id="evCount" class="badge">0 events</span></h2>
+        <div id="timeline" class="timeline"></div>
+      </div>
+    </div>
+
+    <!-- Center Column: Grounded Report + Evidence Inspector -->
+    <div>
+      <div class="card">
+        <h2>
+          深度研究报告（点击 [E#] 溯源证据原文）
+          <span id="auditBadge" class="badge">等待审计</span>
+        </h2>
+        <div id="reportBox" class="report-box">提交研究任务后，这里将实时呈现带全局证据编号 [E#] 溯源的最终深度研究报告。</div>
+      </div>
+
+      <div class="card">
+        <h2>证据溯源检查器（Global Evidence Store）</h2>
+        <div id="evidenceInspector" class="ev-drawer">点击上方报告中的任意 <span class="cite-pill">[E#]</span> 标签，查看入池原始证据、来源 URI 与检索查询。</div>
+      </div>
+    </div>
+
+    <!-- Right Column: Run Telemetry & Heterogeneous API Pool Monitor -->
+    <div>
+      <div class="card">
+        <h2>本次任务遥测指标</h2>
+        <div class="metric-grid">
+          <div class="metric-tile"><div class="k">总消耗 Tokens</div><div class="v" id="mTokens">-</div></div>
+          <div class="metric-tile"><div class="k">入池去重证据</div><div class="v" id="mEvidence">-</div></div>
+          <div class="metric-tile"><div class="k">引用合法率</div><div class="v" id="mCiteRate">-</div></div>
+          <div class="metric-tile"><div class="k">早停 / 注入拦截</div><div class="v" id="mGuards">-</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          异构 API 池健康与成本账本
+          <button class="secondary" style="padding:3px 8px; font-size:11px;" onclick="refreshPool()">刷新</button>
+        </h2>
+        <div class="metric-grid">
+          <div class="metric-tile"><div class="k">累计实付花费</div><div class="v" id="pCost">¥0.0000</div></div>
+          <div class="metric-tile"><div class="k">402/429 故障转移</div><div class="v" id="pFailovers">0</div></div>
+        </div>
+        <div id="poolList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentThreadId = null;
+    let currentEs = null;
+    let lastEventId = 0;
+    let totalEvents = 0;
+    let evidenceMap = {};
+
+    function setConn(text, cls) {
+      const el = document.getElementById("connStatus");
+      el.textContent = text;
+      el.className = "badge " + (cls || "");
+    }
+
+    function appendEvent(id, type, data) {
+      totalEvents++;
+      document.getElementById("evCount").textContent = totalEvents + " events";
+      document.getElementById("lastEvBadge").textContent = "Last-Event-ID: " + id;
+      const box = document.getElementById("timeline");
+      const div = document.createElement("div");
+      let cls = "ev-item";
+      if (type === "done" || type === "report_completed") cls += " done";
+      else if (type.includes("early_stop") || type.includes("dedup") || type.includes("approval")) cls += " warn";
+      else if (type.includes("error")) cls += " err";
+      div.className = cls;
+      div.innerHTML = `<div class="ev-head"><strong>#${id} · ${type}</strong></div><div>${escapeHtml(JSON.stringify(data).slice(0, 220))}</div>`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function escapeHtml(s) {
+      return (s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    }
+
+    function renderReportWithCitations(text) {
+      const escaped = escapeHtml(text || "");
+      const linked = escaped.replace(/\[(E\d+(?:\s*,\s*E\d+)*)\]/g, (full, group) => {
+        return group.split(/\s*,\s*/).map(id =>
+          `<span class="cite-pill" onclick="inspectEvidence('${id}')">[${id}]</span>`
+        ).join(" ");
+      });
+      document.getElementById("reportBox").innerHTML = linked;
+    }
+
+    function inspectEvidence(eid) {
+      const item = evidenceMap[eid];
+      const el = document.getElementById("evidenceInspector");
+      if (!item) {
+        el.innerHTML = `未找到 ${eid} 详情（请等待任务结束或重新拉取证据列表）。`;
+        return;
+      }
+      el.innerHTML = `
+        <div><strong>[${item.evidence_id}] (${item.source_type}) ${escapeHtml(item.title)}</strong></div>
+        <div style="color:#8ea0c8; margin:4px 0;">URI: ${escapeHtml(item.uri)}</div>
+        <div style="white-space:pre-wrap;">${escapeHtml(item.snippet)}</div>
+      `;
+    }
+
+    function attachStream(threadId, fromId) {
+      if (currentEs) currentEs.close();
+      const url = `/v1/research/runs/${threadId}/stream?last_event_id=${fromId}`;
+      setConn("SSE Connected", "ok");
+      const es = new EventSource(url);
+      currentEs = es;
+
+      const eventTypes = [
+        "run_started", "node_start", "plan_ready", "plan_awaiting_approval",
+        "supervisor_step", "subagents_dispatched", "evidence_batch",
+        "query_dedup_hit", "tool_cache_hit", "early_stop", "prompt_injection_blocked",
+        "citation_audit", "citation_audit_repaired", "report_completed", "error", "done"
+      ];
+      eventTypes.forEach(t => {
+        es.addEventListener(t, (e) => {
+          const id = parseInt(e.lastEventId || "0", 10) || (lastEventId + 1);
+          lastEventId = Math.max(lastEventId, id);
+          let payload = {};
+          try { payload = JSON.parse(e.data); } catch {}
+          appendEvent(id, t, payload);
+
+          if (t === "plan_awaiting_approval") {
+            document.getElementById("hitlBrief").value = payload.research_brief || "";
+            document.getElementById("hitlBox").style.display = "block";
+            setConn("Awaiting HITL Approval", "warn");
+          }
+          if (t === "done") {
+            es.close();
+            setConn("Completed", "ok");
+            document.getElementById("startBtn").disabled = false;
+            document.getElementById("reconnectBtn").disabled = true;
+            fetchFinalReport(threadId);
+            refreshPool();
+          }
+        });
+      });
+
+      es.onerror = () => {
+        setConn("SSE Disconnected", "warn");
+      };
+    }
+
+    async function startResearch() {
+      const query = document.getElementById("queryInput").value.trim();
+      if (!query) return;
+      document.getElementById("timeline").innerHTML = "";
+      document.getElementById("reportBox").textContent = "研究进行中，请观察左侧多 Agent 实时事件流...";
+      document.getElementById("hitlBox").style.display = "none";
+      document.getElementById("startBtn").disabled = true;
+      document.getElementById("reconnectBtn").disabled = false;
+      lastEventId = 0;
+      totalEvents = 0;
+      evidenceMap = {};
+
+      const headers = {"Content-Type": "application/json"};
+      const demoTok = (document.getElementById("demoTokenInput").value || "").trim();
+      if (demoTok) headers["X-Demo-Token"] = demoTok;
+
+      const resp = await fetch("/v1/research/runs", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          query,
+          search_api: document.getElementById("searchApi").value,
+          pro_mode: document.getElementById("proMode").checked,
+          require_plan_approval: document.getElementById("hitlMode").checked,
+          max_token_budget: 45000
+        })
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({detail: resp.statusText}));
+        document.getElementById("reportBox").textContent = "请求被拦截：" + (err.detail || resp.status);
+        document.getElementById("startBtn").disabled = false;
+        document.getElementById("reconnectBtn").disabled = true;
+        return;
+      }
+      const data = await resp.json();
+      currentThreadId = data.thread_id;
+      attachStream(currentThreadId, 0);
+      loadPublicConfig();
+    }
+
+    function simulateReconnect() {
+      if (!currentThreadId) return;
+      if (currentEs) currentEs.close();
+      setConn(`Simulated Drop @ #${lastEventId}`, "warn");
+      appendEvent(lastEventId, "client_simulated_drop", {resuming_from_last_event_id: lastEventId});
+      setTimeout(() => attachStream(currentThreadId, lastEventId), 800);
+    }
+
+    async function approvePlan() {
+      if (!currentThreadId) return;
+      const brief = document.getElementById("hitlBrief").value.trim();
+      document.getElementById("hitlBox").style.display = "none";
+      const headers = {"Content-Type": "application/json"};
+      const demoTok = (document.getElementById("demoTokenInput").value || "").trim();
+      if (demoTok) headers["X-Demo-Token"] = demoTok;
+      await fetch(`/v1/research/runs/${currentThreadId}/approve`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({approved: true, updated_brief: brief})
+      });
+      setConn("Resumed After HITL", "ok");
+    }
+
+    async function fetchFinalReport(threadId) {
+      const [repResp, evResp] = await Promise.all([
+        fetch(`/v1/research/runs/${threadId}/report`),
+        fetch(`/v1/research/runs/${threadId}/evidence`)
+      ]);
+      const rep = await repResp.json();
+      const evs = await evResp.json();
+      evidenceMap = {};
+      (evs.items || []).forEach(it => { evidenceMap[it.evidence_id] = it; });
+
+      renderReportWithCitations(rep.final_report || rep.error || "(空报告)");
+      const audit = rep.citation_audit;
+      const badge = document.getElementById("auditBadge");
+      if (audit) {
+        const rate = (audit.valid_citation_rate * 100).toFixed(1) + "%";
+        badge.textContent = `引用合法率 ${rate} · 幻觉 ${audit.hallucination_count}`;
+        badge.className = "badge " + (audit.passed ? "ok" : "warn");
+        document.getElementById("mCiteRate").textContent = rate;
+      }
+      const tel = rep.telemetry || {};
+      document.getElementById("mTokens").textContent = ((tel.budget || {}).total_tokens || 0).toLocaleString();
+      document.getElementById("mEvidence").textContent = ((tel.evidence || {}).unique_evidence_count || 0) + " 条";
+      document.getElementById("mGuards").textContent =
+        `${(tel.budget || {}).early_stops_triggered || 0} / ${tel.prompt_injections_blocked || 0}`;
+    }
+
+    async function refreshPool() {
+      const r = await fetch("/v1/models/pool");
+      const pool = await r.json();
+      document.getElementById("pCost").textContent = "¥" + (pool.total_estimated_cost_rmb || 0).toFixed(4);
+      document.getElementById("pFailovers").textContent = pool.total_failovers || 0;
+      const list = document.getElementById("poolList");
+      list.innerHTML = "";
+      (pool.endpoints || []).forEach(ep => {
+        if (ep.status === "NO_KEY") return;
+        const cls = ep.status === "HEALTHY" ? "ok" : (ep.status === "COOLDOWN" ? "warn" : "err");
+        const row = document.createElement("div");
+        row.className = "ep-row";
+        row.innerHTML = `
+          <div><strong>${ep.model}</strong><br/><span style="color:#8ea0c8;">${ep.provider} · ${ep.tier}</span></div>
+          <div style="text-align:right;"><span class="badge ${cls}">${ep.status}</span><br/><span style="color:#8ea0c8;">${ep.total_calls} calls</span></div>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    async function loadPublicConfig() {
+      const r = await fetch("/v1/config/public");
+      const cfg = await r.json();
+      if (cfg.auth_required) {
+        document.getElementById("tokenRow").style.display = "flex";
+      }
+      document.getElementById("quotaHint").textContent =
+        `公网保护配额：今日已用 ${cfg.daily_used} / ${cfg.daily_limit} 次 · 单 IP 上限 ${cfg.per_ip_hourly_limit} 次/小时`;
+    }
+
+    async function loadShowcaseList() {
+      const r = await fetch("/v1/showcase");
+      const data = await r.json();
+      const box = document.getElementById("showcaseBtns");
+      box.innerHTML = "";
+      (data.items || []).forEach(it => {
+        const btn = document.createElement("button");
+        btn.className = "secondary";
+        btn.style.textAlign = "left";
+        btn.style.fontSize = "12px";
+        btn.innerHTML = `${escapeHtml(it.title)} <span class="badge ok" style="float:right;">${escapeHtml(it.badge)}</span>`;
+        btn.onclick = () => openShowcase(it.slug);
+        box.appendChild(btn);
+      });
+    }
+
+    async function openShowcase(slug) {
+      const r = await fetch(`/v1/showcase/${slug}`);
+      const data = await r.json();
+      renderReportWithCitations(data.report || "");
+      const badge = document.getElementById("auditBadge");
+      badge.textContent = `样板报告 · ${data.badge}`;
+      badge.className = "badge ok";
+    }
+
+    loadPublicConfig();
+    loadShowcaseList();
+    refreshPool();
+    setInterval(refreshPool, 8000);
+  </script>
+</body>
+</html>

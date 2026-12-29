@@ -1,0 +1,17 @@
+{
+  "pre_crash_batches_completed": 3,
+  "evidence_restored_from_sqlite": 14,
+  "replayed_tool_calls": 3,
+  "idempotent_cache_hits_after_restart": 3,
+  "idempotent_cache_hit_rate": 1.0,
+  "duplicate_external_api_calls": 0,
+  "cold_3_batches_ms": 809.3,
+  "replay_3_batches_ms": 1.93,
+  "replay_speedup_factor": 419.3,
+  "sse_last_event_id_before_crash": 7,
+  "sse_missed_events_replayed": [
+    "batch_completed",
+    "done"
+  ],
+  "initial_event_id": 1
+}

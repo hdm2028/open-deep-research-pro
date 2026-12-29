@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: open-deep-research-pro
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: ENABLE_MODEL_POOL
+        value: "true"
+      - key: SEARCH_API
+        value: "hybrid"
+      - key: MAX_DAILY_RUNS
+        value: "30"
+      - key: MAX_RUNS_PER_IP_PER_HOUR
+        value: "6"
+      - key: DEMO_ACCESS_TOKEN
+        sync: false
+      - key: DASHSCOPE_API_KEY
+        sync: false
+      - key: SILICONFLOW_API_KEY
+        sync: false
+      - key: ZHIPU_API_KEY
+        sync: false

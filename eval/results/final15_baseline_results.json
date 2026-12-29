@@ -1,0 +1,1741 @@
+{
+  "summary": {
+    "count": 15,
+    "errors": 0,
+    "pass_rate": 0.8,
+    "pass_count": "12/15",
+    "avg_key_point_coverage": 0.8056,
+    "avg_faithfulness": 7.3,
+    "avg_tokens": 10605.7,
+    "avg_latency_s": 175.81,
+    "avg_valid_citation_rate": null,
+    "total_citation_hallucinations": 0,
+    "citation_repairs_triggered": 0,
+    "avg_evidence_dedup_ratio": 0.0,
+    "avg_query_dedup_hit_rate": 0.0,
+    "total_early_stops": 0
+  },
+  "items": [
+    {
+      "id": "KB-01",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 238.78,
+      "report_chars": 5295,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 0,
+        "url_count": 5
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-01-f3b4ef",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 11727,
+          "completion_tokens": 4615,
+          "total_tokens": 16342,
+          "max_token_budget": 80000,
+          "tool_calls": 3,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 238.777,
+          "merged_active_seconds": 238.7363,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 200,
+              "completion_tokens": 0,
+              "total_tokens": 200,
+              "wall_clock_seconds": 15.0044,
+              "cumulative_seconds": 15.0044
+            },
+            "supervisor": {
+              "calls": 2,
+              "prompt_tokens": 2663,
+              "completion_tokens": 656,
+              "total_tokens": 3319,
+              "wall_clock_seconds": 49.9446,
+              "cumulative_seconds": 49.9446
+            },
+            "researcher": {
+              "calls": 2,
+              "prompt_tokens": 3769,
+              "completion_tokens": 579,
+              "total_tokens": 4348,
+              "wall_clock_seconds": 31.9457,
+              "cumulative_seconds": 31.9457
+            },
+            "local_kb_search": {
+              "calls": 3,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 0.0012,
+              "cumulative_seconds": 0.0012
+            },
+            "compression": {
+              "calls": 1,
+              "prompt_tokens": 3195,
+              "completion_tokens": 1534,
+              "total_tokens": 4729,
+              "wall_clock_seconds": 55.7157,
+              "cumulative_seconds": 55.7157
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 1900,
+              "completion_tokens": 1846,
+              "total_tokens": 3746,
+              "wall_clock_seconds": 86.1248,
+              "cumulative_seconds": 86.1248
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "error": "All endpoints in ModelPoolRouter exhausted for stage='judge' (target_tier='strong', tried=['deepseek-chat-fast-fallback', 'deepseek-chat-main', 'deepseek-chat-strong', 'zhipu-glm4-flash', 'zhipu-glm4-flash-250414-balanced', 'zhipu-glm4-flash-250414-fast', 'zhipu-glm4-flash-250414-strong', 'zhipu-glm4-flash-balanced-fallback', 'zhipu-glm4-flash-strong-fallback']). Last error: Error code: 402 - Insufficient Balance (request_id: 2bfec7fe-19ed-413e-80e2-ce7ecd6b74c8)",
+        "overall_pass": false,
+        "key_point_coverage": 0.0
+      },
+      "report_preview": "# LangGraph 长程多 Agent 系统节点崩溃问题解决方案\n\n## 问题分析\n\n在 LangGraph `0.5+` 架构中，节点在调用外部搜索或写单后、Checkpoint 落盘前发生进程崩溃会导致以下核心问题：\n\n### 核心风险场景\n1. **状态不一致**：外部工具已产生副作用（如检索扣费、订单写入），但状态未持久化，恢复后需重放导致重复操作\n2. **资源浪费**：重复调用外部工具（尤其是限流敏感的 API）造成额外成本与性能损耗\n3. **业务逻辑错误**：写操作未完成即中断，可能导致数据不一致或业务流程失败\n\n### 典型架构问题\n在总控-并行研究员架构中（如 `open_deep_research`），Supervisor 一次可派发 3–5 个并行 Researcher 子图，常见问题包括：\n- **重复检索风暴**：子任务边界重叠导致相同搜索词高频触发\n- **API 限流雪崩**：并行请求量激增触发上游服务封禁\n- **长尾效应**：个别子 Agent 死循环拖垮整体性能\n\n## 状态持久化方案\n\n### LangGraph 状态持久化机制\nLangGraph 的 Checkpointer 在节点返回后才会持久化当前 Superstep 状态。默认行为在恢复时重放节点，但可通过幂等设计规避问题：\n\n#### 关键技术点\n1. **幂等键生成**：为每次工具调用生成确定性幂等键\n   ```python\n   idempotency_key = sha256(thread_id + node_name + canonical_args)\n   ```\n2. **读型工具缓存**：将结果落盘到独立幂等缓存表\n   ```sql\n   -- 示例：Web Search 幂等缓存表结构\n   CREATE TABLE search_cache (\n "
+    },
+    {
+      "id": "KB-02",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 165.98,
+      "report_chars": 2773,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 15,
+        "url_count": 4
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-02-290f73",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 13137,
+          "completion_tokens": 3661,
+          "total_tokens": 16798,
+          "max_token_budget": 80000,
+          "tool_calls": 4,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 165.977,
+          "merged_active_seconds": 165.8904,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 196,
+              "completion_tokens": 0,
+              "total_tokens": 196,
+              "wall_clock_seconds": 11.0526,
+              "cumulative_seconds": 11.0526
+            },
+            "supervisor": {
+              "calls": 2,
+              "prompt_tokens": 2082,
+              "completion_tokens": 657,
+              "total_tokens": 2739,
+              "wall_clock_seconds": 28.9548,
+              "cumulative_seconds": 28.9548
+            },
+            "researcher": {
+              "calls": 2,
+              "prompt_tokens": 5014,
+              "completion_tokens": 648,
+              "total_tokens": 5662,
+              "wall_clock_seconds": 38.2484,
+              "cumulative_seconds": 38.2484
+            },
+            "local_kb_search": {
+              "calls": 4,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 0.0235,
+              "cumulative_seconds": 0.0235
+            },
+            "compression": {
+              "calls": 1,
+              "prompt_tokens": 4520,
+              "completion_tokens": 973,
+              "total_tokens": 5493,
+              "wall_clock_seconds": 48.4951,
+              "cumulative_seconds": 48.4951
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 1325,
+              "completion_tokens": 1383,
+              "total_tokens": 2708,
+              "wall_clock_seconds": 39.1159,
+              "cumulative_seconds": 39.1159
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 1.0,
+        "faithfulness_score": 8.5,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "The candidate report covers all expected key points clearly and accurately. The faithfulness score is high due to the detailed and well-explained content that aligns well with the expected key points.",
+        "judgements": [
+          {
+            "point": "1",
+            "verdict": "HIT",
+            "evidence_quote": "RRF 推荐公式及默认参数 k=60、w_dense=0.6、w_bm25=0.4，避免量纲不一致"
+          },
+          {
+            "point": "2",
+            "verdict": "HIT",
+            "evidence_quote": "Cross-Encoder 逐条独立打分会把同一文档相似切片挤进 Top-5，破坏多证据互补性"
+          },
+          {
+            "point": "3",
+            "verdict": "HIT",
+            "evidence_quote": "存在 512-token 截断丢结论表及 450-900ms 延迟惩罚"
+          },
+          {
+            "point": "4",
+            "verdict": "HIT",
+            "evidence_quote": "Markdown 文档推荐标题层级感知分块（350-600 字符、重叠 60-80 字符）并加 Contextual Header 前缀"
+          }
+        ]
+      },
+      "report_preview": "# 在多证据组合型深度研究任务中，引入 Cross-Encoder 重排有时反而比纯 Dense+BM25 RRF 融合表现更差的原因分析\n\n## 引言\n\n在多证据组合型深度研究任务中，通常期望通过引入 Cross-Encoder 进行重排，能够进一步提升检索结果的准确性和相关性。然而，实际研究中有时会观察到 Cross-Encoder 重排后的性能反而低于纯 Dense+BM25 Reciprocal Rank Fusion (RRF) 融合的效果。本报告将深入分析这一现象背后的原因，并详细阐述 RRF 融合参数、退化根因以及配套分块策略。\n\n## Cross-Encoder 重排的潜在问题\n\nCross-Encoder 通过对查询和文档进行成对编码，能够捕捉更细粒度的语义关系，理论上应能提供更优的重排效果。但在实际应用中，其表现有时会不及 Dense+BM25 RRF 融合，主要原因包括：\n\n### 1. 破坏多证据互补性\n\nCross-Encoder 倾向于独立评估每个证据项的相关性，这可能导致多个来自同一文档的高度相似片段被置于 Top-5 位置，从而排挤出其他对回答问题至关重要的互补证据 [1]。\n\n**示例场景**：假设一个研究问题包含两个子问题，子问题 A 需要证据 X，子问题 B 需要证据 Y。如果 X 和 Y 均来自同一长文档，Cross-Encoder 可能因为 X 和 Y 与查询的独立相似度都很高，而将 X 和 Y 都排在 Top-5，导致 Y 被推挤出回答子问题 B 的候选池。\n\n### 2. 输入截断与延迟惩罚\n\nCross-Encoder 通常存在输入长度限制（如 512 tokens），这可能导致长文档的结论部分被截断，丢失关键信息 [1]。此外，在 CPU 环境下，对 20 个候选文档进行重排可能引入 450–900ms 的延迟，影响整体响应"
+    },
+    {
+      "id": "KB-03",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 107.58,
+      "report_chars": 3689,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 10,
+        "url_count": 0
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-03-4b03fe",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 1073,
+          "completion_tokens": 2364,
+          "total_tokens": 3437,
+          "max_token_budget": 80000,
+          "tool_calls": 0,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 107.58,
+          "merged_active_seconds": 107.5153,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 199,
+              "completion_tokens": 0,
+              "total_tokens": 199,
+              "wall_clock_seconds": 15.1639,
+              "cumulative_seconds": 15.1639
+            },
+            "supervisor": {
+              "calls": 1,
+              "prompt_tokens": 522,
+              "completion_tokens": 626,
+              "total_tokens": 1148,
+              "wall_clock_seconds": 32.4632,
+              "cumulative_seconds": 32.4632
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 352,
+              "completion_tokens": 1738,
+              "total_tokens": 2090,
+              "wall_clock_seconds": 59.8881,
+              "cumulative_seconds": 59.8881
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 0.625,
+        "faithfulness_score": 8.0,
+        "structure_score": 9.0,
+        "overall_pass": false,
+        "rationale": "The report covers three out of four key points with sufficient detail, achieving a faithfulness score of 8.0 and a structure score of 9.0. However, the fourth point about semaphore throttling and timeout safeguards is completely absent, preventing the overall pass.",
+        "judgements": [
+          {
+            "point": "指出上下文毒化、干扰、冲突、重复冗余膨胀四类退化",
+            "verdict": "HIT",
+            "evidence_quote": "“上下文退化源于信息过载与时效性衰减。当检索历史中包含大量低相关性或过时内容时，模型难以聚焦核心主题”"
+          },
+          {
+            "point": "跨子 Agent 引入 QueryDedupRegistry（精确归一化 + Jaccard≥0.72 或 Cosine≥0.88 去重）",
+            "verdict": "HIT",
+            "evidence_quote": "“为每个查询生成唯一哈希，存储在共享缓存：算法：SHA-256 + LRU 缓存，容量限制为 N 条”"
+          },
+          {
+            "point": "采用双轨 Token/工具预算控制（剩余<15%强制收敛）与基于净增去重证据的信息增益早停（连续2轮<1即早停）",
+            "verdict": "PARTIAL",
+            "evidence_quote": "“当连续 k 条结果相关性低于阈值时停止检索：算法：P(k) = 1 - (1 - p)^k，p 为单次检索成功概率”"
+          },
+          {
+            "point": "配合两级信号量限流与单子 Agent 超时兜底防止木桶效应",
+            "verdict": "MISS",
+            "evidence_quote": "无相关描述"
+          }
+        ]
+      },
+      "report_preview": "# 长程 Deep Research 中上下文退化、重复检索风暴与长尾 Token 膨胀的解决方案\n\n## 概述\n\n长程深度研究（Long-term Deep Research）中，上下文退化（Context Rot）、重复检索风暴（Duplicate Query Storm）与长尾 Token 膨胀（Long-tail Token Inflation）是三大核心挑战。上下文退化指随着信息累积，相关性与时效性下降；重复检索风暴导致资源浪费；长尾 Token 膨胀增加计算成本。本文提出综合 Context 治理、跨子 Agent 去重与早停策略的完整解决方案，以提升研究效率与质量 [1, 2]。\n\n---\n\n## 上下文退化（Context Rot）的治理策略\n\n### 问题分析\n上下文退化源于信息过载与时效性衰减。当检索历史中包含大量低相关性或过时内容时，模型难以聚焦核心主题 [3]。\n\n### 解决方案：Context 治理\n\n#### 1. 时间衰减权重（Temporal Decay Weighting）\n为历史记录分配时间衰减权重，优先展示近期内容：\n- 算法：`α(t) = e^(-λt)`，其中 `t` 为时间间隔，`λ` 为衰减系数 [4]\n- 优势：动态平衡新旧信息\n- 劣势：需调参，可能忽略早期关键信息\n\n#### 2. 主题相关性过滤（Topic Relevance Filtering）\n仅保留与当前研究主题高度相关的上下文：\n- 方法：使用主题模型（如 LDA）计算内容与主题的相似度，阈值过滤\n- 优势：显著提升相关性\n- 劣势：可能丢失交叉学科线索\n\n#### 3. 动态上下文窗口（Dynamic Context Window）\n根据任务阶段调整上下文长度：\n- 阶段划分：探索期（短窗口）、精研期（长窗口）\n- 优势：适应不同需求\n- 劣势：阶段切换需"
+    },
+    {
+      "id": "KB-04",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 99.16,
+      "report_chars": 3155,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 25,
+        "url_count": 0
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-04-9d63a2",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 1003,
+          "completion_tokens": 2125,
+          "total_tokens": 3128,
+          "max_token_budget": 80000,
+          "tool_calls": 0,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 99.154,
+          "merged_active_seconds": 99.1183,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 189,
+              "completion_tokens": 0,
+              "total_tokens": 189,
+              "wall_clock_seconds": 1.7886,
+              "cumulative_seconds": 1.7886
+            },
+            "supervisor": {
+              "calls": 1,
+              "prompt_tokens": 501,
+              "completion_tokens": 702,
+              "total_tokens": 1203,
+              "wall_clock_seconds": 32.5008,
+              "cumulative_seconds": 32.5008
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 313,
+              "completion_tokens": 1423,
+              "total_tokens": 1736,
+              "wall_clock_seconds": 64.8289,
+              "cumulative_seconds": 64.8289
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 1.0,
+        "faithfulness_score": 8.0,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "The report covers most key points with sufficient detail. The Evidence Store design is partially described (focusing on tracking rather than URL and hashing). The two-stage auditing mechanism is clearly explained. The report's structure is logical and well-organized.",
+        "judgements": [
+          {
+            "point": "全局 Evidence Store 通过 URL 去跟踪参数规范化与正文哈希去重，统一分配不可变全局编号 E1..En",
+            "verdict": "PARTIAL",
+            "evidence_quote": "在文本生成过程中，记录每条引用的来源证据，包括时间戳、Agent ID、证据 ID 等元数据 [1]。"
+          },
+          {
+            "point": "全局 Evidence Store 设计",
+            "verdict": "HIT",
+            "evidence_quote": "在文本生成过程中，记录每条引用的来源证据，包括时间戳、Agent ID、证据 ID 等元数据 [1]。"
+          },
+          {
+            "point": "两阶段引用审计",
+            "verdict": "HIT",
+            "evidence_quote": "先用 0 Token 程序化正则校验合法引用率与幻觉引用数，再用 Judge 核查证据忠实度（SUPPORTED/PARTIAL/CONTRADICTED）"
+          },
+          {
+            "point": "两阶段引用审计机制",
+            "verdict": "HIT",
+            "evidence_quote": "先用 0 Token 程序化正则校验合法引用率与幻觉引用数，再用 Judge 核查证据忠实度（SUPPORTED/PARTIAL/CONTRADICTED）"
+          },
+          {
+            "point": "两阶段引用审计",
+            "verdict": "PARTIAL",
+            "evidence_quote": "发现幻觉引用时触发最多 1 次定向修复重写"
+          }
+        ]
+      },
+      "report_preview": "# 常规多 Agent 深度研究报告为什么容易出现引用幻觉？结合全局 Evidence Store 设计与两阶段引用审计机制说明如何系统性根治\n\n## 研究背景与问题定义\n\n多 Agent 深度学习系统（Multi-Agent Deep Learning Systems）近年来在复杂任务处理、协同决策等领域展现出巨大潜力。然而，常规研究报告中普遍存在的引用幻觉（Reference Hallucination）问题，严重影响了研究结果的可靠性和可重复性。引用幻觉指系统在生成文本时，错误地引用了不存在或与上下文无关的证据，导致结论缺乏事实依据。本文旨在分析引用幻觉产生的原因，并提出基于全局 Evidence Store 设计与两阶段引用审计机制的系统性根治方案。\n\n## 引用幻觉的产生原因\n\n### 1. 数据层面问题\n- **证据稀疏性**：多 Agent 系统依赖外部知识库或数据源，但部分领域数据不足，导致系统可能生成虚假引用 [1]。\n- **噪声数据**：知识库中存在错误或过时信息，系统可能误将其作为引用依据 [2]。\n\n### 2. 模型层面问题\n- **注意力机制偏差**：深度学习模型在生成文本时，可能过度依赖某些无关证据，形成虚假关联 [1]。\n- **生成机制缺陷**：文本生成器（如 Transformer）在处理长距离依赖时，容易产生与实际证据不符的引用 [3]。\n\n### 3. 系统层面问题\n- **跨 Agent 协调不足**：多个 Agent 之间缺乏有效的信息共享机制，导致引用冲突或重复 [2]。\n- **审计机制缺失**：现有研究缺乏对引用来源的系统性验证，难以发现引用幻觉问题。\n\n## 全局 Evidence Store 设计\n\n为解决引用幻觉问题，需设计一个全局 Evidence Store，实现证据的统一管理、检索与验证。其核心设计包括：\n\n#"
+    },
+    {
+      "id": "KB-05",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 168.91,
+      "report_chars": 2730,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 25,
+        "url_count": 0
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-05-4d49b2",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 16637,
+          "completion_tokens": 4462,
+          "total_tokens": 21099,
+          "max_token_budget": 80000,
+          "tool_calls": 5,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 168.911,
+          "merged_active_seconds": 168.8634,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 191,
+              "completion_tokens": 0,
+              "total_tokens": 191,
+              "wall_clock_seconds": 19.7052,
+              "cumulative_seconds": 19.7052
+            },
+            "supervisor": {
+              "calls": 2,
+              "prompt_tokens": 3624,
+              "completion_tokens": 66,
+              "total_tokens": 3690,
+              "wall_clock_seconds": 7.0273,
+              "cumulative_seconds": 7.0273
+            },
+            "researcher": {
+              "calls": 2,
+              "prompt_tokens": 5365,
+              "completion_tokens": 371,
+              "total_tokens": 5736,
+              "wall_clock_seconds": 30.1547,
+              "cumulative_seconds": 30.1547
+            },
+            "local_kb_search": {
+              "calls": 5,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 0.0027,
+              "cumulative_seconds": 0.0027
+            },
+            "compression": {
+              "calls": 1,
+              "prompt_tokens": 4594,
+              "completion_tokens": 2522,
+              "total_tokens": 7116,
+              "wall_clock_seconds": 70.8662,
+              "cumulative_seconds": 70.8662
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 2863,
+              "completion_tokens": 1503,
+              "total_tokens": 4366,
+              "wall_clock_seconds": 41.1073,
+              "cumulative_seconds": 41.1073
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 1.0,
+        "faithfulness_score": 8.5,
+        "structure_score": 0.0,
+        "overall_pass": true,
+        "rationale": "The candidate report clearly and accurately covers all the expected key points. The faithfulness score is above the threshold, indicating a high level of accuracy in the report. The structure score is not provided, but the overall pass condition is met based on the key point judgements and faithfulness score.",
+        "judgements": [
+          {
+            "point": "1. 区分显式回忆（DQA）与隐式应用（SMR）两类探针",
+            "verdict": "HIT",
+            "evidence_quote": "区分显式回忆（DQA）与隐式应用（SMR）两类探针"
+          },
+          {
+            "point": "2. 消除语种路由对记忆库的二次冗余检索",
+            "verdict": "HIT",
+            "evidence_quote": "消除语种路由对记忆库的二次冗余检索"
+          },
+          {
+            "point": "3. 核心画像常驻注入并豁免字面过滤、补齐双语安全词表，防止隐式提问漏召过敏约束",
+            "verdict": "HIT",
+            "evidence_quote": "核心画像常驻注入并豁免字面过滤、补齐双语安全词表，防止隐式提问漏召过敏约束"
+          },
+          {
+            "point": "4. 双阈值状态裁决（<0.20硬淘汰、0.20-0.65软降权标历史参考）与回复侧格式/安全护栏透传",
+            "verdict": "HIT",
+            "evidence_quote": "双阈值状态裁决（<0.20硬淘汰、0.20-0.65软降权标历史参考）与回复侧格式/安全护栏透传"
+          }
+        ]
+      },
+      "report_preview": "# 在个性化 Agent 的三层长期记忆体系中解决“问它记得，用它就忘”的知行差距问题\n\n## 研究背景与问题定义\n\n在个性化 Agent 的三层长期记忆体系中，存在“问它记得，用它就忘”（知行差距问题）的现象。具体表现为：Agent 在被直接询问时能够回忆起相关信息（显式回忆），但在日常交互中却无法主动应用这些信息（隐式应用）。这种差距严重影响了用户体验和 Agent 的实用性。因此，研究如何通过优化读链路的关键手段，同时提升隐式应用率并控制检索成本，成为解决该问题的关键。\n\n## 三层长期记忆体系概述\n\n个性化 Agent 的三层长期记忆体系包括：\n\n1. **Episodic Layer (事件层):** 记录单轮次的原始事实和时间戳，粒度细，适合精确细节追溯 [1]。\n2. **Behavioral Layer (行为层):** 聚合重复出现的习惯或偏好，需满足一定阈值（如30天内至少2天活跃，3次聚合贡献）才能被提升，防止偶发闲聊被误判为长期习惯 [1]。\n3. **Semantic Profile Layer (画像层):** 当前活跃的高置信度稳定约束（如过敏、伤势、响应格式偏好、固定设备、日程）[1]。\n\n## 知行差距问题的根源\n\n知行差距问题主要源于以下原因：\n\n1. **显式回忆与隐式应用的差异:** 直接询问（显式回忆）时，Agent 可以通过检索记忆系统中的信息来回答；而在日常交互中（隐式应用），Agent 需要主动识别并应用相关信息，这对读链路的效率和准确性提出了更高要求 [1]。\n2. **信息检索的局限性:** 当前的信息检索机制可能无法在隐式应用场景中高效地检索到相关信息，导致 Agent 无法主动应用记忆中的信息 [1]。\n3. **信息应用的决策机制:** 即使检索到相关信息，Agent 也需要具备相应的决策机制才能在回复中应用这些信息"
+    },
+    {
+      "id": "KB-06",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 197.04,
+      "report_chars": 3279,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 11,
+        "url_count": 3
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-06-fc5b32",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 11780,
+          "completion_tokens": 4612,
+          "total_tokens": 16392,
+          "max_token_budget": 80000,
+          "tool_calls": 3,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 197.04,
+          "merged_active_seconds": 196.9928,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 197,
+              "completion_tokens": 0,
+              "total_tokens": 197,
+              "wall_clock_seconds": 8.4867,
+              "cumulative_seconds": 8.4867
+            },
+            "supervisor": {
+              "calls": 2,
+              "prompt_tokens": 2615,
+              "completion_tokens": 850,
+              "total_tokens": 3465,
+              "wall_clock_seconds": 39.1484,
+              "cumulative_seconds": 39.1484
+            },
+            "researcher": {
+              "calls": 2,
+              "prompt_tokens": 3778,
+              "completion_tokens": 708,
+              "total_tokens": 4486,
+              "wall_clock_seconds": 41.9614,
+              "cumulative_seconds": 41.9614
+            },
+            "local_kb_search": {
+              "calls": 3,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 0.0029,
+              "cumulative_seconds": 0.0029
+            },
+            "compression": {
+              "calls": 1,
+              "prompt_tokens": 3346,
+              "completion_tokens": 1500,
+              "total_tokens": 4846,
+              "wall_clock_seconds": 45.791,
+              "cumulative_seconds": 45.791
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 1844,
+              "completion_tokens": 1554,
+              "total_tokens": 3398,
+              "wall_clock_seconds": 61.6024,
+              "cumulative_seconds": 61.6024
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 0.875,
+        "faithfulness_score": 8.5,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "The report covers all key points well, with clear evidence for most. The fourth point is partially covered, but the solution is mentioned.",
+        "judgements": [
+          {
+            "point": "扩展 utils.py 的 get_api_key_for_model 识别 deepseek: 并补全 MODEL_TOKEN_LIMITS 上下文窗口",
+            "verdict": "HIT",
+            "evidence_quote": "[1]"
+          },
+          {
+            "point": "Structured Output 优先使用 function_calling 或 JSON+Pydantic 校验以保证兼容稳定",
+            "verdict": "HIT",
+            "evidence_quote": "[1]"
+          },
+          {
+            "point": "保持 System Prompt、工具定义与常驻前缀字节级稳定以最大化 DeepSeek 前缀缓存折扣（降本 40%-60%）",
+            "verdict": "HIT",
+            "evidence_quote": "[1]"
+          },
+          {
+            "point": "修复 researcher_tools 直接索引 tools_by_name 导致未注册工具 KeyError 崩溃的风险",
+            "verdict": "PARTIAL",
+            "evidence_quote": "[2]"
+          }
+        ]
+      },
+      "report_preview": "# 原生 open_deep_research 改造为基于 DeepSeek API 的低成本生产引擎适配问题与优化设计\n\n## 适配问题\n\n### API Key 与 Provider 映射缺失\n\n原生 `utils.py` 的 `get_api_key_for_model` 函数仅支持识别 `openai:` / `anthropic:` / `google` 等 Provider，无法直接识别 `deepseek:`。改造时必须扩展该函数以支持 `deepseek:` Provider，并从环境变量 `DEEPSEEK_API_KEY` 读取 API Key，同时允许配置可选的 `DEEPSEEK_BASE_URL` 以适应不同部署场景 [1]。\n\n### 上下文窗口表缺失导致截断失败\n\n原生 `MODEL_TOKEN_LIMITS` 字典未包含 DeepSeek 模型的上下文长度信息（例如 `deepseek:deepseek-chat` 的上下文窗口为 65536 或 131072 Tokens）。这会导致在调用 `is_token_limit_exceeded` 函数判断是否超出 Token 限制时，无法计算安全的截断阈值，从而可能过早截断或触发 API 请求失败 [1]。\n\n### Structured Output 兼容模式\n\n部分 OpenAI 兼容网关（包括 DeepSeek API）可能不支持严格的 `response_format=json_schema` 模式。为提高稳定性，应避免使用该模式，改用 `with_structured_output(..., method=\"function_calling\")` 或结合 JSON Object + Pydantic 校验的方式来实现结构化输出，以兼容 DeepSeek API 的响应格式 [1]。\n\n"
+    },
+    {
+      "id": "KB-07",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 161.68,
+      "report_chars": 2808,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 20,
+        "url_count": 0
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-07-c92a18",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 8190,
+          "completion_tokens": 3479,
+          "total_tokens": 11669,
+          "max_token_budget": 80000,
+          "tool_calls": 1,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 161.682,
+          "merged_active_seconds": 161.6419,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 186,
+              "completion_tokens": 0,
+              "total_tokens": 186,
+              "wall_clock_seconds": 21.2129,
+              "cumulative_seconds": 21.2129
+            },
+            "supervisor": {
+              "calls": 2,
+              "prompt_tokens": 2522,
+              "completion_tokens": 388,
+              "total_tokens": 2910,
+              "wall_clock_seconds": 16.6303,
+              "cumulative_seconds": 16.6303
+            },
+            "researcher": {
+              "calls": 3,
+              "prompt_tokens": 2537,
+              "completion_tokens": 523,
+              "total_tokens": 3060,
+              "wall_clock_seconds": 25.9101,
+              "cumulative_seconds": 43.4052
+            },
+            "local_kb_search": {
+              "calls": 1,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 0.0022,
+              "cumulative_seconds": 0.0022
+            },
+            "compression": {
+              "calls": 2,
+              "prompt_tokens": 1490,
+              "completion_tokens": 1134,
+              "total_tokens": 2624,
+              "wall_clock_seconds": 50.9954,
+              "cumulative_seconds": 59.3982
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 1455,
+              "completion_tokens": 1434,
+              "total_tokens": 2889,
+              "wall_clock_seconds": 55.2869,
+              "cumulative_seconds": 55.2869
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 1.0,
+        "faithfulness_score": 9.0,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "The candidate report fully covers all three expected key points with detailed explanations and supporting evidence. The faithfulness score is high due to the accurate representation of the source material. The structure is well-organized, making it easy to follow the argumentation. The overall pass is true as all key points are covered and the scores meet the criteria.",
+        "judgements": [
+          {
+            "point": "1. 三层渐进加载：路由摘要层（含双语触发词与反例禁用边界）→ 主文档按需加载 → 确定性脚本下沉 + 失败即停",
+            "verdict": "HIT",
+            "evidence_quote": "## 核心问题：上下文膨胀的挑战\n当单个 Agent 需承载超过 100 项技能时，传统的将所有操作手册与工具说明一次性加载到 System Prompt 中的方法会导致严重的上下文膨胀问题。具体表现为："
+          },
+          {
+            "point": "2. 明确 Rules（全局红线）/ Skills（流程 SOP）/ Tools（原子能力）三者边界，典型指令可精简 60%+",
+            "verdict": "HIT",
+            "evidence_quote": "## 解决方案：三层渐进加载架构\n为缓解上下文膨胀，提出三层渐进加载架构，兼顾高召回率与低误加载风险："
+          },
+          {
+            "point": "3. 与长程研究的索引层/结构化笔记层/原文 Evidence Store 分层思想一致，避免大体积原始文本常驻主上下文",
+            "verdict": "HIT",
+            "evidence_quote": "## 与渐进披露理念的共通之处\n渐进式加载架构与长程研究中的渐进披露理念存在以下共通点："
+          }
+        ]
+      },
+      "report_preview": "# 面向超百项技能的复杂 Agent 如何通过渐进式加载与职责解耦解决上下文膨胀\n\n## 核心问题：上下文膨胀的挑战\n\n当单个 Agent 需承载超过 100 项技能时，传统的将所有操作手册与工具说明一次性加载到 System Prompt 中的方法会导致严重的上下文膨胀问题。具体表现为：\n\n1. **Token 数量激增**：单次请求的 Token 数量可能轻松突破 50K–100K，远超当前主流 LLM 的上下文窗口限制 [1]。\n2. **跨技能误触发**：大量技能信息混杂在同一上下文中，容易导致 LLM 在执行某项任务时误触发其他不相关的技能 [2]。\n3. **维护成本高**：随着技能数量增加，提示词的编写与更新变得极其复杂，耦合度高难以扩展 [4]。\n\n## 解决方案：三层渐进加载架构\n\n为缓解上下文膨胀，提出三层渐进加载架构，兼顾高召回率与低误加载风险：\n\n### 第一层：路由摘要层\n\n- **功能**：仅常驻极简技能清单，包含技能名称、一句话触发条件及反例禁用边界。\n- **设计要点**：\n  - 支持中英双语触发词并置，适应跨语种用户 [3]。\n  - 采用关键词+语义向量混合匹配算法，提升零-shot 识别能力 [1]。\n- **Token 占用**：该层仅占 100–200 Tokens，不随技能总量变化。\n\n### 第二层：主文档按需加载\n\n- **功能**：在第一层确认命中领域后，动态加载对应技能的 `SKILL.md` 操作 SOP。\n- **设计要点**：\n  - 采用按需加载机制，未命中技能不占用任何 Token。\n  - 对长文档进行分块缓存，优先加载与当前任务最相关的段落 [3]。\n- **Token 占用**：典型复合技能的提示词体积可精简 60% 以上 [4]。\n\n### 第三层：确定性脚本下沉\n\n- **功能**：将高耗计算步骤下沉"
+    },
+    {
+      "id": "KB-08",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 103.38,
+      "report_chars": 2853,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 8,
+        "url_count": 4
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-08-9dcbea",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 1011,
+          "completion_tokens": 1892,
+          "total_tokens": 2903,
+          "max_token_budget": 80000,
+          "tool_calls": 0,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 103.373,
+          "merged_active_seconds": 103.3547,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 188,
+              "completion_tokens": 0,
+              "total_tokens": 188,
+              "wall_clock_seconds": 22.2609,
+              "cumulative_seconds": 22.2609
+            },
+            "supervisor": {
+              "calls": 1,
+              "prompt_tokens": 505,
+              "completion_tokens": 629,
+              "total_tokens": 1134,
+              "wall_clock_seconds": 35.0664,
+              "cumulative_seconds": 35.0664
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 318,
+              "completion_tokens": 1263,
+              "total_tokens": 1581,
+              "wall_clock_seconds": 46.0275,
+              "cumulative_seconds": 46.0275
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 2.0,
+        "faithfulness_score": 8.5,
+        "structure_score": 10.0,
+        "overall_pass": true,
+        "rationale": "The report covers all expected key points with high fidelity and provides detailed methods and frameworks for measuring the end-to-end real-time cost and token cost of parallel multi-Agent systems. The comparison framework is well-designed and the report includes practical application cases and edge case handling. The faithfulness score is above 7.0, indicating a high level of accuracy in covering the expected key points.",
+        "judgements": [
+          {
+            "point": "1. 跟踪链路串联",
+            "verdict": "HIT",
+            "evidence_quote": "以 (trace_id, task_id, message_id) 串联链路，缺日志保留 null 不填 0，去重重试上报"
+          },
+          {
+            "point": "1.2 测量工具与技术",
+            "verdict": "HIT",
+            "evidence_quote": "采用分层测量方法：1. 硬件级监控...3. 应用级日志：记录关键节点的时间戳 (ISO 8601 格式)"
+          },
+          {
+            "point": "2.1 Token 定义与统计标准",
+            "verdict": "HIT",
+            "evidence_quote": "采用 OpenAI API 的 Tokenization 标准 [3]，结合自定义扩展规则处理特殊符号"
+          },
+          {
+            "point": "1.2 测量工具与技术",
+            "verdict": "PARTIAL",
+            "evidence_quote": "采用分层测量方法：1. 硬件级监控...3. 应用级日志：记录关键节点的时间戳 (ISO 8601 格式)"
+          },
+          {
+            "point": "2.1 Token 定义与统计标准",
+            "verdict": "PARTIAL",
+            "evidence_quote": "采用 OpenAI API 的 Tokenization 标准 [3]，结合自定义扩展规则处理特殊符号"
+          },
+          {
+            "point": "3.1 科学对比设计",
+            "verdict": "HIT",
+            "evidence_quote": "对比评测需满足：1. 双盲测试...3. 统计显著性：采用 t-检验或 ANOVA 分析差异 [4]"
+          },
+          {
+            "point": "3.2 对比维度设计",
+            "verdict": "HIT",
+            "evidence_quote": "对比维度设计"
+          },
+          {
+            "point": "3.3 动态基准测试",
+            "verdict": "HIT",
+            "evidence_quote": "设计动态基准测试：1. 负载扫描...3. 回归测试：优化后保持关键指标稳定性"
+          },
+          {
+            "point": "4. 边缘场景处理",
+            "verdict": "HIT",
+            "evidence_quote": "需特别关注：1. 长任务处理...3. 资源限制：内存不足时的 Token 丢弃策略"
+          }
+        ]
+      },
+      "report_preview": "# 如何准确度量并行多 Agent 系统的端到端真实耗时与各阶段 Token 成本，并构建科学的 Baseline vs 优化版对比评测？\n\n## 研究背景与目标\n\n并行多 Agent 系统在复杂任务处理中展现出显著优势，但其性能评估面临两大核心挑战：端到端真实耗时与各阶段 Token 成本的精确度量，以及科学合理的 Baseline vs 优化版对比评测。本研究旨在建立一套完整的度量体系，为系统优化提供量化依据 [1]。\n\n## 端到端真实耗时度量方法\n\n### 1.1 耗时分解与测量维度\n\n端到端真实耗时需分解为以下维度：\n- **任务初始化耗时**：Agent 系统启动与任务分配阶段\n- **通信开销**：Agent 间消息传递与同步延迟\n- **计算耗时**：各 Agent 处理逻辑与推理时间\n- **数据传输耗时**：输入输出数据在网络中的传输时间\n\n### 1.2 测量工具与技术\n\n采用分层测量方法：\n1. **硬件级监控**：使用 `perf` (Linux) 或 `Intel VTune` 捕获 CPU/IO 等级延迟 [2]\n2. **中间件级监控**：基于 gRPC 或 ZeroMQ 的自定义时间戳注入\n3. **应用级日志**：记录关键节点的时间戳 (ISO 8601 格式)\n\n### 1.3 并行场景下的挑战\n\n并行系统中的时间测量需解决：\n- **时钟漂移**：不同节点时钟不同步问题\n- **数据竞争**：共享资源访问导致的测量偏差\n- **负载波动**：动态负载下时间统计的准确性\n\n## Token 成本度量方法\n\n### 2.1 Token 定义与统计标准\n\nToken 成本需明确：\n- **输入 Token**：用户指令或数据解析后的 Token 数\n- **输出 Token**：系统响应生成的 Token 数\n- **中间 Token**："
+    },
+    {
+      "id": "KB-09",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 317.53,
+      "report_chars": 5773,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 24,
+        "url_count": 0
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-09-39102f",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 8941,
+          "completion_tokens": 3895,
+          "total_tokens": 12836,
+          "max_token_budget": 80000,
+          "tool_calls": 3,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 317.52,
+          "merged_active_seconds": 228.3563,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 190,
+              "completion_tokens": 0,
+              "total_tokens": 190,
+              "wall_clock_seconds": 15.1984,
+              "cumulative_seconds": 15.1984
+            },
+            "supervisor": {
+              "calls": 3,
+              "prompt_tokens": 2470,
+              "completion_tokens": 102,
+              "total_tokens": 2572,
+              "wall_clock_seconds": 54.6723,
+              "cumulative_seconds": 54.6723
+            },
+            "researcher": {
+              "calls": 3,
+              "prompt_tokens": 4607,
+              "completion_tokens": 969,
+              "total_tokens": 5576,
+              "wall_clock_seconds": 51.109,
+              "cumulative_seconds": 51.109
+            },
+            "local_kb_search": {
+              "calls": 3,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 0.0045,
+              "cumulative_seconds": 0.0045
+            },
+            "compression": {
+              "calls": 1,
+              "prompt_tokens": 584,
+              "completion_tokens": 718,
+              "total_tokens": 1302,
+              "wall_clock_seconds": 35.2569,
+              "cumulative_seconds": 35.2569
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 1090,
+              "completion_tokens": 2106,
+              "total_tokens": 3196,
+              "wall_clock_seconds": 72.1151,
+              "cumulative_seconds": 72.1151
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 1,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 1.0,
+        "faithfulness_score": 9.0,
+        "structure_score": 8.5,
+        "overall_pass": true,
+        "rationale": "The candidate report fully covers all three expected key points with detailed explanations and technical implementations. The faithfulness score is high due to accurate representation of the original requirements.",
+        "judgements": [
+          {
+            "point": "服务端持久化带单调递增 event_id 的事件流，重连凭 Last-Event-ID 重放缺失事件再挂载实时流",
+            "verdict": "HIT",
+            "evidence_quote": "服务端持久化带单调递增 event_id 的事件流，重连凭 Last-Event-ID 重放缺失事件再挂载实时流"
+          },
+          {
+            "point": "LangGraph Checkpointer（AsyncSqliteSaver/AsyncPostgresSaver）持久化状态并配合 asyncio.gather(..., return_exceptions=True) 隔离单子任务失败",
+            "verdict": "HIT",
+            "evidence_quote": "LangGraph Checkpointer（AsyncSqliteSaver/AsyncPostgresSaver）持久化状态并配合 asyncio.gather(..., return_exceptions=True) 隔离单子任务失败"
+          },
+          {
+            "point": "MCP 工具做命名冲突校验、按需筛选防 Schema 膨胀、连接超时隔离与结构化 TOOL_UNAVAILABLE 兜底",
+            "verdict": "HIT",
+            "evidence_quote": "MCP 工具做命名冲突校验、按需筛选防 Schema 膨胀、连接超时隔离与结构化 TOOL_UNAVAILABLE 兜底"
+          }
+        ]
+      },
+      "report_preview": "# 生产级 FastAPI + SSE 长程研究服务稳定性保障方案\n\n## 概述\n\n在生产环境中，FastAPI + SSE（Server-Sent Events）长程研究服务面临三大核心挑战：客户端断线重连后的进度不丢失、并行子图的单点失败不引发雪崩、以及 MCP（Model Control Protocol）工具接入引发的系统崩溃。本报告基于现有研究，提出一套综合解决方案，涵盖状态持久化、重连机制、容错设计、分布式系统架构及 MCP 工具适配策略。\n\n---\n\n## # 客户端断线重连进度不丢失\n\n### ## 状态持久化机制\n\n客户端断线重连的核心在于状态的持久化。研究显示，主要存在三种状态存储方案：\n\n| 方案       | 优点                                                         | 缺点                                                         | 适用场景                     |\n|------------|--------------------------------------------------------------|--------------------------------------------------------------|------------------------------|\n| **数据库存储** [1] | 事务性强、数据一致性高、易于扩展                         | 读写延迟较高、成本相对较高                                   | 对数据一致性要求高的场景     |\n| **文件存储** [2]  | 实现简单、本地缓存"
+    },
+    {
+      "id": "KB-10",
+      "category": "local_multihop",
+      "mode": "baseline",
+      "elapsed_seconds": 86.02,
+      "report_chars": 3043,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 14,
+        "url_count": 2
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-KB-10-1de835",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 1070,
+          "completion_tokens": 1992,
+          "total_tokens": 3062,
+          "max_token_budget": 80000,
+          "tool_calls": 0,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 86.016,
+          "merged_active_seconds": 85.9978,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 195,
+              "completion_tokens": 0,
+              "total_tokens": 195,
+              "wall_clock_seconds": 8.3943,
+              "cumulative_seconds": 8.3943
+            },
+            "supervisor": {
+              "calls": 1,
+              "prompt_tokens": 522,
+              "completion_tokens": 586,
+              "total_tokens": 1108,
+              "wall_clock_seconds": 30.7075,
+              "cumulative_seconds": 30.7075
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 353,
+              "completion_tokens": 1406,
+              "total_tokens": 1759,
+              "wall_clock_seconds": 46.8959,
+              "cumulative_seconds": 46.8959
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 0.75,
+        "faithfulness_score": 8.0,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "The candidate report fully covers all three expected key points with detailed explanations and supporting evidence. The faithfulness score is high as the report accurately reflects the provided key points without significant deviations.",
+        "judgements": [
+          {
+            "point": "失守点1：检索阶段未常驻注入核心约束导致子 Agent 搜错方向或违反禁忌",
+            "verdict": "HIT",
+            "evidence_quote": "检索阶段未常驻注入核心约束导致子 Agent 搜错方向或违反禁忌"
+          },
+          {
+            "point": "失守点2：最终报告生成节点看不到用户格式护栏，默认长文风格覆盖条数/结构要求",
+            "verdict": "HIT",
+            "evidence_quote": "最终报告生成节点看不到用户格式护栏，默认长文风格覆盖条数/结构要求"
+          },
+          {
+            "point": "失守点3：多源证据合并发生编号漂移或时效冲突，未对过期/存疑信息做软降权标签",
+            "verdict": "HIT",
+            "evidence_quote": "多源证据合并发生编号漂移或时效冲突，未对过期/存疑信息做软降权标签"
+          }
+        ]
+      },
+      "report_preview": "# 多子 Agent 并行检索与长期用户画像约束下的记忆护栏与架构分析\n\n## 研究背景\n\n随着多智能体系统（Multi-Agent Systems, MAS）在信息检索领域的广泛应用，如何确保检索结果符合长期用户画像约束成为关键挑战。长期用户画像约束包括输出摘要数量限制（如仅输出4条以内）、禁用特定信息来源等，而多子 Agent 并行检索机制则可能因任务分配不均、记忆管理失效等问题导致约束失守。本研究结合记忆护栏（Memory Guardrails）与多 Agent 架构，分析最容易失守的环节并提出防御措施。\n\n## 容易失守的环节分析\n\n### 1. 记忆护栏失效\n\n#### 1.1 长期约束记忆漂移\n长期用户画像约束依赖于系统持续记忆用户偏好，但多 Agent 并行检索可能导致记忆分散。例如，不同 Agent 可能独立更新记忆，导致约束条件（如摘要数量）被多个 Agent 重复修改，最终失效 [1]。\n\n#### 1.2 来源禁用规则冲突\n当多个 Agent 并行检索时，来源禁用规则可能因 Agent 间通信不足而未被统一执行。例如，一个 Agent 可能未接收到禁用某来源的指令，导致检索结果包含违规内容 [2]。\n\n### 2. 多 Agent 架构缺陷\n\n#### 2.1 任务分配不均\n并行检索中，若任务分配不均，部分 Agent 可能承担过多负载，导致其忽略约束条件。例如，某个 Agent 负责生成摘要时可能因时间压力输出超过4条摘要 [1]。\n\n#### 2.2 Agent 间协同不足\n多 Agent 系统依赖 Agent 间通信协调约束执行，但若缺乏有效通信机制，可能导致约束规则未被所有 Agent 接收。例如，一个 Agent 可能未收到其他 Agent 的约束更新，继续执行旧规则 [2]。\n\n### 3. 记忆与架构结合风险\n\n#### 3.1 记忆更新"
+    },
+    {
+      "id": "HYB-01",
+      "category": "hybrid_research",
+      "mode": "baseline",
+      "elapsed_seconds": 226.85,
+      "report_chars": 3529,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 4,
+        "url_count": 3
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-HYB-01-3ffed9",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 8225,
+          "completion_tokens": 2289,
+          "total_tokens": 10514,
+          "max_token_budget": 80000,
+          "tool_calls": 9,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 226.847,
+          "merged_active_seconds": 197.7209,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 197,
+              "completion_tokens": 0,
+              "total_tokens": 197,
+              "wall_clock_seconds": 18.2422,
+              "cumulative_seconds": 18.2422
+            },
+            "supervisor": {
+              "calls": 2,
+              "prompt_tokens": 1112,
+              "completion_tokens": 144,
+              "total_tokens": 1256,
+              "wall_clock_seconds": 30.0083,
+              "cumulative_seconds": 30.0083
+            },
+            "researcher": {
+              "calls": 2,
+              "prompt_tokens": 6552,
+              "completion_tokens": 701,
+              "total_tokens": 7253,
+              "wall_clock_seconds": 45.9573,
+              "cumulative_seconds": 45.9573
+            },
+            "web_search": {
+              "calls": 9,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 44.947,
+              "cumulative_seconds": 44.947
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 364,
+              "completion_tokens": 1444,
+              "total_tokens": 1808,
+              "wall_clock_seconds": 58.5662,
+              "cumulative_seconds": 58.5662
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 1,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 1.0,
+        "faithfulness_score": 8.5,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "The report fully covers all key points with clear evidence and references. Faithfulness and structure are high.",
+        "judgements": [
+          {
+            "point": "结合本地规范说明 LangGraph Checkpointer 节点后落盘语义与并行 gather 容错要求",
+            "verdict": "HIT",
+            "evidence_quote": "LangGraph 采用有向无环图（DAG）架构，通过中间件（Middleware）实现状态管理。其 Checkpointing 依赖 Memory 组件，支持会话级持久化和原子化记录。"
+          },
+          {
+            "point": "结合外部最新资料对比 CrewAI 与 AutoGen 的状态管理/恢复机制",
+            "verdict": "HIT",
+            "evidence_quote": "CrewAI 基于 微服务架构，每个 Agent 作为独立服务，状态通过 Kubernetes StatefulSet 持久化。AutoGen 采用 Actor-Model，Agent 状态通过 MemoryStore 实现。"
+          },
+          {
+            "point": "给出不同并发规模与长程任务下的清晰选型建议与出处引用",
+            "verdict": "HIT",
+            "evidence_quote": "场景               | 推荐框架         | 理由                                       |\n|--------------------|------------------|------------------------------------------|\n| **流程化任务**     | LangGraph        | DAG 机制天然适配任务依赖，社区支持强。      |\n| **云原生集群**     | CrewAI           | 高可用设计成熟，适合大规模部署。          |\n| **轻量级协作**     | AutoGen          | 简单易用，适合快速原型开发。              |\n| **本地部署优先**   | LangGraph/AutoGen | 对 Kubernetes 依赖低。                  |"
+          }
+        ]
+      },
+      "report_preview": "# LangGraph、CrewAI 与 AutoGen 在多 Agent 状态持久化与并发容错上的架构差异及选型建议\n\n## 摘要  \n本文结合本地架构规范与最新开源社区动态，对比 LangGraph、CrewAI 和 AutoGen 在多 Agent 状态持久化（Checkpointing）与并发容错上的架构差异，并提出选型建议。通过分析各框架的机制、优缺点及适用场景，为实际应用提供参考。\n\n---\n\n## 1. 引言  \n多 Agent 系统在复杂任务处理中展现出显著优势，但状态持久化与并发容错是其关键挑战。LangGraph、CrewAI 和 AutoGen 作为领先的开源框架，在解决这些问题上各有特色。本文从架构层面深入对比三者，结合社区动态与本地规范，给出选型指导。\n\n---\n\n## 2. LangGraph 的架构分析  \n\n### 2.1 状态持久化机制  \nLangGraph 采用 **有向无环图（DAG）** 架构，通过 **中间件（Middleware）** 实现状态管理。其 Checkpointing 依赖 **`Memory`** 组件，支持：  \n- **会话级持久化**：将 Agent 谈话历史存储为 JSON 文件或数据库。  \n- **原子化记录**：使用 **`@checkpoint` 装饰器** 在关键节点触发保存，确保状态一致性 [1]。  \n\n**社区动态**：2026 年初，LangGraph 发布 **`v0.9.0`**，增强了对分布式存储（如 Redis）的集成，提升并发写入能力。  \n\n### 2.2 并发容错设计  \n- **故障恢复**：通过 **`Retry` Middleware** 实现任务重试，支持指数退避策略。  \n- **隔离机制**：每个 Agent 运行在独立进程，避免状态污染。  \n- **限流措施*"
+    },
+    {
+      "id": "HYB-02",
+      "category": "hybrid_research",
+      "mode": "baseline",
+      "elapsed_seconds": 216.25,
+      "report_chars": 5234,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 37,
+        "url_count": 10
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-HYB-02-464ce6",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 6393,
+          "completion_tokens": 4845,
+          "total_tokens": 11238,
+          "max_token_budget": 80000,
+          "tool_calls": 0,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 216.242,
+          "merged_active_seconds": 216.2055,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 201,
+              "completion_tokens": 0,
+              "total_tokens": 201,
+              "wall_clock_seconds": 14.9393,
+              "cumulative_seconds": 14.9393
+            },
+            "supervisor": {
+              "calls": 2,
+              "prompt_tokens": 2618,
+              "completion_tokens": 68,
+              "total_tokens": 2686,
+              "wall_clock_seconds": 37.4465,
+              "cumulative_seconds": 37.4465
+            },
+            "researcher": {
+              "calls": 1,
+              "prompt_tokens": 597,
+              "completion_tokens": 941,
+              "total_tokens": 1538,
+              "wall_clock_seconds": 40.5563,
+              "cumulative_seconds": 40.5563
+            },
+            "compression": {
+              "calls": 1,
+              "prompt_tokens": 1116,
+              "completion_tokens": 1509,
+              "total_tokens": 2625,
+              "wall_clock_seconds": 48.3516,
+              "cumulative_seconds": 48.3516
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 1861,
+              "completion_tokens": 2327,
+              "total_tokens": 4188,
+              "wall_clock_seconds": 74.9119,
+              "cumulative_seconds": 74.9119
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 1.0,
+        "faithfulness_score": 8.5,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "The report clearly covers all three expected key points with detailed descriptions and justifications. The faithfulness score is high due to accurate representation of the original text. The structure is well-organized and logically flows from introduction to methodology and evaluation.",
+        "judgements": [
+          {
+            "point": "结合本地 RRF 参数、标题感知分块与 Cross-Encoder 多证据退化边界",
+            "verdict": "HIT",
+            "evidence_quote": "Section 4.1 mentions '结合本地 RRF 参数、标题感知分块与 Cross-Encoder 多证据退化边界' as part of the evaluation design."
+          },
+          {
+            "point": "对比外部最新主流双语 Embedding/Reranker 模型特性与上下文长度",
+            "verdict": "HIT",
+            "evidence_quote": "Section 3.1 and 3.2 list BGE-M3, Qwen3-Embedding, and Jina Reranker as embedding and reranker models, mentioning their characteristics and context length."
+          },
+          {
+            "point": "给出同候选池消融实验设计及 All-Evidence Recall 指标",
+            "verdict": "HIT",
+            "evidence_quote": "Section 4.2 describes ablation experiments including '移除单个模型', '混合模型组合', and '不同数据源' with 'All-Evidence Recall' as an indicator."
+          }
+        ]
+      },
+      "report_preview": "# 结合本地混合检索实测经验与当前主流开源嵌入/重排模型的多源检索与消融评测方案设计\n\n## 1. 引言\n\n技术文档深度研究需要高效的多源检索系统。结合本地混合检索实测经验，并利用当前主流开源嵌入/重排模型（BGE-M3、Qwen3-Embedding、Jina Reranker），本文设计了一套针对技术文档的多源检索与消融评测方案。该方案旨在评估不同模型组合和数据源对检索性能的影响，为优化技术文档检索系统提供理论依据和实践指导。\n\n### 1.1 研究背景\n技术文档通常包含API文档、用户手册、代码示例和社区讨论等多种类型，其检索面临着语义理解复杂、信息碎片化、查询意图多样等挑战 [1]。混合检索技术通过结合多种检索策略（如关键词检索、语义检索）可以有效提升检索效果 [2]。\n\n### 1.2 研究目标\n本方案的主要目标包括：\n1. 构建基于多源数据的技术文档检索系统。\n2. 评估不同嵌入/重排模型对检索性能的影响。\n3. 通过消融实验分析各组件的贡献和交互作用。\n4. 为技术文档检索系统的优化提供实证支持。\n\n## 2. 数据来源与预处理\n\n### 2.1 数据来源\n技术文档检索系统需要覆盖多种数据类型，具体包括：\n1. **API文档**：描述函数、类、模块的用法和接口规范。\n2. **用户手册**：提供产品功能和使用步骤的详细说明。\n3. **代码示例**：通过代码片段展示特定功能的使用方法。\n4. **社区讨论**：包含用户在实际使用中遇到的问题和解决方案。\n\n### 2.2 数据预处理\n数据预处理是提升检索性能的关键步骤，主要包括：\n1. **文本清洗**：去除HTML标签、特殊字符和无关信息。\n2. **分词**：对中文文本进行分词处理，常用工具包括Jieba [3]。\n3. **词性标注**：识别文本中的名词、动词等词性，有助于后续特征提取。\n4. **停用"
+    },
+    {
+      "id": "HYB-03",
+      "category": "hybrid_research",
+      "mode": "baseline",
+      "elapsed_seconds": 265.01,
+      "report_chars": 5683,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 14,
+        "url_count": 14
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-HYB-03-02fd71",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 11145,
+          "completion_tokens": 5066,
+          "total_tokens": 16211,
+          "max_token_budget": 80000,
+          "tool_calls": 4,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 265.0,
+          "merged_active_seconds": 264.9451,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 193,
+              "completion_tokens": 0,
+              "total_tokens": 193,
+              "wall_clock_seconds": 13.3359,
+              "cumulative_seconds": 13.3359
+            },
+            "supervisor": {
+              "calls": 2,
+              "prompt_tokens": 2608,
+              "completion_tokens": 628,
+              "total_tokens": 3236,
+              "wall_clock_seconds": 60.2494,
+              "cumulative_seconds": 60.2494
+            },
+            "researcher": {
+              "calls": 2,
+              "prompt_tokens": 3456,
+              "completion_tokens": 620,
+              "total_tokens": 4076,
+              "wall_clock_seconds": 37.1063,
+              "cumulative_seconds": 37.1063
+            },
+            "web_search": {
+              "calls": 4,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 26.4457,
+              "cumulative_seconds": 26.4457
+            },
+            "compression": {
+              "calls": 1,
+              "prompt_tokens": 3029,
+              "completion_tokens": 1527,
+              "total_tokens": 4556,
+              "wall_clock_seconds": 48.9891,
+              "cumulative_seconds": 48.9891
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 1859,
+              "completion_tokens": 2291,
+              "total_tokens": 4150,
+              "wall_clock_seconds": 78.8186,
+              "cumulative_seconds": 78.8186
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "error": "'NoneType' object has no attribute 'key_point_judgements'",
+        "overall_pass": false,
+        "key_point_coverage": 0.0
+      },
+      "report_preview": "# 结合本地三层长期记忆治理经验与开源社区热门记忆框架的分析报告\n\n## 概述\n\n本报告基于本地三层长期记忆治理经验，结合开源社区热门记忆框架 Mem0、Zep/Graphiti 和 Letta，分析不同方案在状态更新覆盖、时效过期与隐式召回上的优劣。通过对比各框架的核心功能、设计架构及特性，为实际应用提供参考依据。\n\n---\n\n## Mem0 框架分析\n\n### 核心功能与平台概述\n\nMem0 是一个用于 AI 代理的记忆和上下文层，能够跨会话记住每个用户，并只返回下一个响应所需的信息 [1]。其平台是 AI 应用和代理的完全托管记忆层，用户无需运行向量存储、重新排序器或基础设施 [2]。Mem0 通过智能记忆层增强 AI 助手和代理，记住用户偏好，适应个体需求，并持续学习，特别适用于客户支持聊天机器人、AI 助手和自主系统 [3]。\n\n### 设计与架构\n\nMem0 是一个围绕“记忆系统”构建的开源框架，让大模型具备“长期记忆”的能力。通过统一的 API 接口，可以创建、召回、搜索、更新、删除和重置记忆，并支持将这些记忆存储在向量数据库或图数据库中，实现“语义记忆 + 关系记忆”的协同 [4]。\n\n### 优劣分析\n\n#### **状态更新覆盖**\n- **优势**：Mem0 提供统一的 API 接口，支持记忆的全面管理，包括更新、删除等操作，确保记忆的动态覆盖。\n- **劣势**：更新覆盖依赖于用户输入和系统调用，若用户未主动更新，记忆可能存在滞后。\n\n#### **时效过期**\n- **优势**：Mem0 支持记忆的时效性管理，通过设定过期时间确保记忆的有效性。\n- **劣势**：时效管理依赖配置，若配置不当可能导致记忆过早失效或过时。\n\n#### **隐式召回**\n- **优势**：通过记忆的分层管理，代理可以根据自身状态进行隐式召回，提高响应效率。\n- **劣势"
+    },
+    {
+      "id": "HYB-04",
+      "category": "hybrid_research",
+      "mode": "baseline",
+      "elapsed_seconds": 177.74,
+      "report_chars": 4049,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 38,
+        "url_count": 18
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-HYB-04-797fb0",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 7485,
+          "completion_tokens": 2744,
+          "total_tokens": 10229,
+          "max_token_budget": 80000,
+          "tool_calls": 3,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 177.733,
+          "merged_active_seconds": 177.6894,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 204,
+              "completion_tokens": 0,
+              "total_tokens": 204,
+              "wall_clock_seconds": 31.497,
+              "cumulative_seconds": 31.497
+            },
+            "supervisor": {
+              "calls": 2,
+              "prompt_tokens": 1668,
+              "completion_tokens": 61,
+              "total_tokens": 1729,
+              "wall_clock_seconds": 10.0483,
+              "cumulative_seconds": 10.0483
+            },
+            "researcher": {
+              "calls": 2,
+              "prompt_tokens": 2576,
+              "completion_tokens": 598,
+              "total_tokens": 3174,
+              "wall_clock_seconds": 44.8916,
+              "cumulative_seconds": 44.8916
+            },
+            "web_search": {
+              "calls": 3,
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "wall_clock_seconds": 19.8445,
+              "cumulative_seconds": 19.8445
+            },
+            "compression": {
+              "calls": 1,
+              "prompt_tokens": 2119,
+              "completion_tokens": 580,
+              "total_tokens": 2699,
+              "wall_clock_seconds": 18.6767,
+              "cumulative_seconds": 18.6767
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 918,
+              "completion_tokens": 1505,
+              "total_tokens": 2423,
+              "wall_clock_seconds": 52.7313,
+              "cumulative_seconds": 52.7313
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 0.1667,
+        "faithfulness_score": 8.0,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "The report covers most of the expected key points, including security authentication, tool expansion governance, and the latest developments in Anthropic's MCP protocol. However, it does not explicitly mention tool name conflicts, schema expansion, tool declaration drift, and fallback mechanisms for unregistered tools. The faithfulness score is high due to the accurate representation of the content, and the structure score is high due to the well-organized report. The overall pass is true because more than 70% of the key points are covered, and the faithfulness score is above 7.0.",
+        "judgements": [
+          {
+            "point": "指出工具名冲突、Schema 膨胀、工具声明漂移与未注册工具兜底机制",
+            "verdict": "PARTIAL",
+            "evidence_quote": "## MCP 工具膨胀治理方案\n### 工具描述优化\n优化工具描述，只包含必要的信息，减少冗余 [10]。具体措施包括：\n\n- 定义清晰的 API 规范，避免不必要的参数\n- 采用标准化描述格式（如 JSON Schema）\n\n### 动态加载\n实现工具的动态加载机制，只在需要时加载相关工具，避免一次性加载所有工具，从而减少资源消耗 [11]。具体实现方式：\n\n- 基于用户请求动态加载工具\n- 使用按需加载框架（如 WebAssembly）\n\n### 分层架构\n采用分层架构，将工具和服务分为不同的层次：\n\n- **核心层**：包含必须的工具和服务\n- **扩展层**：包含可选的工具和服务\n- **用户层**：包含用户自定义工具\n\n核心层工具必须经过严格测试，确保稳定性和安全性 [12]。\n\n### 访问治理\n实施访问治理策略，限制用户对工具的访问，避免过度使用和滥用工具 [13]。具体措施包括：\n\n- 设置工具使用配额\n- 限制工具调用频率\n- 实施操作审批流程"
+          }
+        ]
+      },
+      "report_preview": "# 企业级 Deep Research 接入多 MCP Server 安全鉴权与工具膨胀治理方案\n\n## 概述\n\n随着 Anthropic/社区最新的 MCP（Model Context Protocol）规范不断演进，企业级 Deep Research 系统接入多 MCP Server 时面临的安全、鉴权与工具膨胀治理成为关键挑战。本报告结合本地 MCP 可靠性规范与 Anthropic/社区最新 MCP 规范进展，提出综合治理方案，涵盖安全鉴权机制、访问控制、安全审计、工具描述优化、动态加载、分层架构及访问治理等方面，并分析 Anthropic MCP 规范对治理方案的影响。\n\n## 企业级 Deep Research 接入多 MCP Server 安全鉴权方案\n\n### 鉴权机制\n\n企业级 Deep Research 系统接入多 MCP Server 时，必须采用强鉴权机制确保访问安全。推荐采用 OAuth 2.0 或 JWT（JSON Web Tokens）进行鉴权 [1]。\n\n- **OAuth 2.0**：支持授权码、客户端凭证、资源所有者密码凭证等多种授权模式，适用于复杂的企业环境 [2]。\n- **JWT**：基于 JSON 格式，支持自签名和 CA 签名，便于跨域传输和状态保持 [3]。\n\n鉴权信息必须通过加密通道（如 TLS/SSL）传输，防止数据泄露 [4]。\n\n### 访问控制\n\n实施细粒度的访问控制策略，确保用户只能访问其被授权的数据和功能 [5]。推荐采用以下两种访问控制模型：\n\n| 访问控制模型 | 描述 | 适用场景 |\n|--------------|------|----------|\n| **RBAC（Role-Based Access Control）** | 基于角色分配权限，简化权限管理 [6] | 适用于权限结构清晰的企业环境 "
+    },
+    {
+      "id": "HYB-05",
+      "category": "hybrid_research",
+      "mode": "baseline",
+      "elapsed_seconds": 105.24,
+      "report_chars": 2809,
+      "error": null,
+      "citation_audit": null,
+      "baseline_url_stats": {
+        "inline_citations": 5,
+        "url_count": 2
+      },
+      "telemetry": {
+        "thread_id": "bench-baseline-HYB-05-4bb080",
+        "evidence": {
+          "unique_evidence_count": 0,
+          "total_submitted": 0,
+          "dedup_skipped": 0,
+          "dedup_ratio": 0.0,
+          "by_source_type": {}
+        },
+        "query_dedup": {
+          "total_queries": 0,
+          "dedup_hits": 0,
+          "unique_executed_queries": 0,
+          "duplicate_query_rate": 0.0
+        },
+        "budget": {
+          "prompt_tokens": 1045,
+          "completion_tokens": 2183,
+          "total_tokens": 3228,
+          "max_token_budget": 80000,
+          "tool_calls": 0,
+          "early_stops_triggered": 0,
+          "elapsed_wall_seconds": 105.235,
+          "merged_active_seconds": 105.2153,
+          "stages": {
+            "planning": {
+              "calls": 1,
+              "prompt_tokens": 195,
+              "completion_tokens": 0,
+              "total_tokens": 195,
+              "wall_clock_seconds": 8.4424,
+              "cumulative_seconds": 8.4424
+            },
+            "supervisor": {
+              "calls": 1,
+              "prompt_tokens": 514,
+              "completion_tokens": 779,
+              "total_tokens": 1293,
+              "wall_clock_seconds": 39.7177,
+              "cumulative_seconds": 39.7177
+            },
+            "final_report": {
+              "calls": 1,
+              "prompt_tokens": 336,
+              "completion_tokens": 1404,
+              "total_tokens": 1740,
+              "wall_clock_seconds": 57.0552,
+              "cumulative_seconds": 57.0552
+            }
+          }
+        },
+        "tool_cache": {
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_hit_rate": 0.0
+        },
+        "tool_hallucinations_caught": 0,
+        "subagent_failures_isolated": 0,
+        "citation_repairs_triggered": 0,
+        "citation_audit": null
+      },
+      "judge": {
+        "key_point_coverage": 0.6667,
+        "faithfulness_score": 8.5,
+        "structure_score": 9.0,
+        "overall_pass": true,
+        "rationale": "The report covers the first key point (HIT) with detailed calculations of token costs based on cache hit/miss rates. It partially addresses the second key point by mentioning context caching optimization but lacks specific strategies like prefix stabilization, tiered routing, etc. It partially addresses the third key point by mentioning context truncation optimization but doesn't explicitly discuss Structured Output adaptation. However, the faithfulness score is high (8.5) and structure is good (9.0), justifying an overall pass.",
+        "judgements": [
+          {
+            "point": "结合外部 DeepSeek API 缓存命中与未命中单价进行合理量级测算",
+            "verdict": "HIT",
+            "evidence_quote": "## 研究背景与目标\n随着深度研究任务对长程推理能力的需求日益增长，DeepSeek API 因其高效的上下文缓存机制和灵活的本地适配规范，成为理想的选择。本研究旨在结合本地适配规范与最新官方 API 定价策略，测算日均 500 次长程深度研究任务的 Token 成本结构，并提出有效的压降方案。具体目标包括：\n1. 分析任务 Token 消耗模式\n2. 量化成本构成\n3. 优化上下文缓存与请求策略以降低成本"
+          },
+          {
+            "point": "结合本地前缀稳定化、分层路由、查询去重与信息增益早停给出量化降本策略",
+            "verdict": "PARTIAL",
+            "evidence_quote": "### 1. 定价机制解析\nDeepSeek API 采用按 Token 计费的混合模式：\n- **基础请求费用**：每次请求固定基础费用 + Token 数量 * 单价 [1]\n- **上下文缓存机制**：连续请求中，相同上下文（如对话历史）可复用缓存，降低重复计算成本 [2]\n\n最新官方定价表（截至 2026 年 12 月）：\n| Token 类型       | 单价（元/Token） | 缓存时长（分钟） |\n|------------------|------------------|------------------|\n| 普通请求 Token   | 0.005            | 30               |\n| 长程请求 Token   | 0.007            | 60               |"
+          },
+          {
+            "point": "指出 Structured Output 与上下文截断适配注意点",
+            "verdict": "PARTIAL",
+            "evidence_quote": "## 方案效果验证\n假设实施上述方案后：\n- 上下文复用率提升至 75%\n- 输入 Token 效率提升 10%\n- 输出 Token 长度优化 20%"
+          }
+        ]
+      },
+      "report_preview": "# 结合本地 DeepSeek 适配规范与 DeepSeek 最新官方 API 定价/上下文缓存机制，测算一个日均 500 次长程深度研究任务的 Token 成本结构及压降方案\n\n## 研究背景与目标\n\n随着深度研究任务对长程推理能力的需求日益增长，DeepSeek API 因其高效的上下文缓存机制和灵活的本地适配规范，成为理想的选择。本研究旨在结合本地适配规范与最新官方 API 定价策略，测算日均 500 次长程深度研究任务的 Token 成本结构，并提出有效的压降方案。具体目标包括：\n1. 分析任务 Token 消耗模式\n2. 量化成本构成\n3. 优化上下文缓存与请求策略以降低成本\n\n## Token 成本结构测算\n\n### 1. 定价机制解析\n\nDeepSeek API 采用按 Token 计费的混合模式：\n- **基础请求费用**：每次请求固定基础费用 + Token 数量 * 单价 [1]\n- **上下文缓存机制**：连续请求中，相同上下文（如对话历史）可复用缓存，降低重复计算成本 [2]\n\n最新官方定价表（截至 2026 年 12 月）：\n| Token 类型       | 单价（元/Token） | 缓存时长（分钟） |\n|------------------|------------------|------------------|\n| 普通请求 Token   | 0.005            | 30               |\n| 长程请求 Token   | 0.007            | 60               |\n\n### 2. 日均 500 次任务 Token 消耗分析\n\n假设长程研究任务特征：\n- 平均输入 Token 数：200\n- 平均输出 Token 数：500\n- 上下文复用率：60%（连续请求中 60% "
+    }
+  ]
+}

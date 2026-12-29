@@ -1,0 +1,36 @@
+name: CI - Lint, Unit Tests & Offline Retrieval Ablation
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Setup Python 3.12 & dependencies
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e ".[dev]"
+
+      - name: Lint with Ruff
+        run: |
+          .venv/bin/ruff check src/open_deep_research eval tests/test_pro_modules.py
+
+      - name: Run Unit & Integration Tests
+        run: |
+          .venv/bin/pytest tests/test_pro_modules.py -v
+
+      - name: Run Offline Retrieval Ablation & Crash-Recovery Drill
+        run: |
+          .venv/bin/python eval/retrieval_ablation.py
+          .venv/bin/python eval/crash_recovery_drill.py
