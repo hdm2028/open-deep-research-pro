@@ -1,8 +1,11 @@
 # Open Deep Research Pro
 
-[![CI](https://img.shields.io/badge/CI-Ruff%20%2B%2016%20Pytest-22c55e)]()
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-open--deep--research--pro.onrender.com-22c55e)](https://open-deep-research-pro.onrender.com)
+[![CI](https://img.shields.io/badge/CI-Ruff%20%2B%2017%20Pytest-22c55e)](https://github.com/hdm2028/open-deep-research-pro/actions)
 [![LangGraph](https://img.shields.io/badge/LangGraph-1.x%20HITL%20%2B%20SQLite-4f8cff)]()
 [![Retrieval](https://img.shields.io/badge/Retrieval-BGE--M3%20%2B%20BM25%20%2B%20Rerank-a855f7)]()
+
+> **Online Interactive Console (Render)**: [https://open-deep-research-pro.onrender.com](https://open-deep-research-pro.onrender.com) — Zero-cost showcase reports (`KB-01` / `KB-02` / `HYB-01`) are immediately browsable without a token; live multi-agent runs are protected by `X-Demo-Token` + IP/daily rate limits.
 
 > Production-hardened **Multi-Agent Long-Horizon Deep Research Engine** built on `langchain-ai/open_deep_research` — featuring **Neural Hybrid Retrieval (`BGE-M3` + BM25 + `BGE-Reranker-v2-m3`)**, **Global Evidence Store + Zero-Token Citation Audit**, **Context Governance & Early Stopping**, **Heterogeneous 3-Tier Multi-Provider API Pool**, **Prompt Injection Sanitization**, **LangGraph HITL Approval**, and a **Zero-Build Live SSE Web Console**.
 
