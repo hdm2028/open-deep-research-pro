@@ -8,7 +8,8 @@ from typing import Any, List, Optional
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, ConfigDict, Field
 
-DEFAULT_KB_DIR = str(Path(__file__).resolve().parents[2] / "knowledge_base")
+_PKG_KB_DIR = Path(__file__).resolve().parents[2] / "knowledge_base"
+DEFAULT_KB_DIR = str(_PKG_KB_DIR if _PKG_KB_DIR.exists() else (Path.cwd() / "knowledge_base"))
 
 
 class SearchAPI(Enum):
