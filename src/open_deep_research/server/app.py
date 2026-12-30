@@ -30,7 +30,8 @@ load_dotenv()
 
 CHECKPOINT_DB = os.getenv("CHECKPOINT_DB_PATH", "./data/checkpoints.sqlite")
 RUNTIME_DB = os.getenv("RUNTIME_DB_PATH", "./data/runtime.sqlite")
-EXAMPLES_DIR = Path(__file__).resolve().parents[3] / "examples"
+_PKG_EXAMPLES = Path(__file__).resolve().parents[3] / "examples"
+EXAMPLES_DIR = _PKG_EXAMPLES if _PKG_EXAMPLES.exists() else (Path.cwd() / "examples")
 
 _SHOWCASE_CATALOG = [
     {
