@@ -651,6 +651,8 @@ def get_model_pool_router(yaml_path: Optional[str | Path] = None) -> ModelPoolRo
     with _GLOBAL_POOL_LOCK:
         if _GLOBAL_POOL is None:
             project_root = Path(__file__).resolve().parents[3]
+            if not (project_root / "config" / "model_pool.yaml").exists() and (Path.cwd() / "config" / "model_pool.yaml").exists():
+                project_root = Path.cwd()
             default_yaml = project_root / "config" / "model_pool.yaml"
             raw_path = yaml_path or os.getenv("MODEL_POOL_CONFIG")
             if raw_path:
