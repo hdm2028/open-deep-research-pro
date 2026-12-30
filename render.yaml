@@ -15,8 +15,7 @@ services:
         value: "30"
       - key: MAX_RUNS_PER_IP_PER_HOUR
         value: "6"
-      - key: DEMO_ACCESS_TOKEN
-        sync: false
+      # Optional: set DEMO_ACCESS_TOKEN in Render dashboard if you want password protection
       - key: DASHSCOPE_API_KEY
         sync: false
       - key: SILICONFLOW_API_KEY

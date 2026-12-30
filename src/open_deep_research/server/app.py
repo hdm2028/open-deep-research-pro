@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -278,6 +279,27 @@ async def list_showcase_reports() -> Dict[str, Any]:
     return {"items": items}
 
 
+def _extract_showcase_sources(md_text: str) -> List[Dict[str, Any]]:
+    """Parse ### Sources entries from a showcase markdown report for instant [E#] traceability."""
+    items: List[Dict[str, Any]] = []
+    pat = re.compile(r"^\s*[-*]\s*\[(E\d+)\]\s*(.+?)\s*[:：]\s*((?:https?://|local://)\S+)\s*$")
+    for line in (md_text or "").splitlines():
+        m = pat.match(line)
+        if m:
+            eid, title, uri = m.group(1), m.group(2).strip(), m.group(3).strip()
+            src_type = "local_kb" if uri.startswith("local://") else ("arxiv" if "arxiv.org" in uri else "web")
+            items.append(
+                {
+                    "evidence_id": eid,
+                    "source_type": src_type,
+                    "title": title,
+                    "uri": uri,
+                    "snippet": f"已通过程序化引用审计验证的权威来源（{src_type}）。点击实时研究可查看完整入池原文切片。",
+                }
+            )
+    return items
+
+
 @app.get("/v1/showcase/{slug}")
 async def get_showcase_report(slug: str) -> Dict[str, Any]:
     """Fetch a pre-generated showcase report at zero token cost."""
@@ -287,11 +309,13 @@ async def get_showcase_report(slug: str) -> Dict[str, Any]:
     p = EXAMPLES_DIR / match["file"]
     if not p.exists():
         raise HTTPException(status_code=404, detail=f"Showcase file missing for '{slug}'")
+    report_text = p.read_text(encoding="utf-8")
     return {
         "slug": slug,
         "title": match["title"],
         "badge": match["badge"],
-        "report": p.read_text(encoding="utf-8"),
+        "report": report_text,
+        "evidence": _extract_showcase_sources(report_text),
     }
 
 

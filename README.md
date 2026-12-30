@@ -5,7 +5,7 @@
 [![LangGraph](https://img.shields.io/badge/LangGraph-1.x%20HITL%20%2B%20SQLite-4f8cff)]()
 [![Retrieval](https://img.shields.io/badge/Retrieval-BGE--M3%20%2B%20BM25%20%2B%20Rerank-a855f7)]()
 
-> **Online Interactive Console (Render)**: [https://open-deep-research-pro.onrender.com](https://open-deep-research-pro.onrender.com) — Zero-cost showcase reports (`KB-01` / `KB-02` / `HYB-01`) are immediately browsable without a token; live multi-agent runs are protected by `X-Demo-Token` + IP/daily rate limits.
+> **Online Interactive Console (Render)**: [https://open-deep-research-pro.onrender.com](https://open-deep-research-pro.onrender.com) — Open directly without a token: browse zero-cost showcase reports (`KB-01` / `KB-02` / `HYB-01`) with interactive `[E#]` citation inspection, or launch live multi-agent runs (protected by daily & per-IP rate limits).
 
 > Production-hardened **Multi-Agent Long-Horizon Deep Research Engine** built on `langchain-ai/open_deep_research` — featuring **Neural Hybrid Retrieval (`BGE-M3` + BM25 + `BGE-Reranker-v2-m3`)**, **Global Evidence Store + Zero-Token Citation Audit**, **Context Governance & Early Stopping**, **Heterogeneous 3-Tier Multi-Provider API Pool**, **Prompt Injection Sanitization**, **LangGraph HITL Approval**, and a **Zero-Build Live SSE Web Console**.
 
@@ -115,7 +115,7 @@ cp .env.example .env
 # Customize tier priorities, prices & enable_thinking flags in config/model_pool.yaml
 ```
 
-### 2. Run Unit Tests (16/16), Retrieval Ablation & Crash-Recovery Drill
+### 2. Run Unit Tests (17/17), Retrieval Ablation & Crash-Recovery Drill
 ```bash
 .venv/bin/pytest tests/test_pro_modules.py -v
 .venv/bin/python eval/retrieval_ablation.py
@@ -132,6 +132,6 @@ docker compose up --build
 
 ### 4. One-Click Public Cloud Deployment (Hugging Face Spaces / Render / Tunnel)
 The `Dockerfile` automatically honors `$PORT` (`7860` on HF Spaces, `10000` on Render, `8000` locally) and includes public anti-abuse guards (`DEMO_ACCESS_TOKEN`, `MAX_DAILY_RUNS`, `MAX_RUNS_PER_IP_PER_HOUR`) plus zero-cost showcase browsing (`GET /v1/showcase`):
-- **Render (Free Blueprint)**: Push to GitHub -> New Blueprint Instance -> auto-detects `render.yaml`, add your API keys & `DEMO_ACCESS_TOKEN` in Secret Env Vars.
+- **Render (Free Blueprint)**: Push to GitHub -> New Blueprint Instance -> auto-detects `render.yaml`, add your API keys (and optional `DEMO_ACCESS_TOKEN` if you want password protection) in Secret Env Vars.
 - **Hugging Face Spaces (Free Docker Space)**: Create a Docker Space, push this repo, set `PORT=7860`, `DEMO_ACCESS_TOKEN`, and API keys in Space Secrets.
 - **Instant Temporary Interview Link**: Run locally and expose via `cloudflared tunnel --url http://127.0.0.1:8000`.
