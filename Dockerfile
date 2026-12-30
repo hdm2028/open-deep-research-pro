@@ -14,7 +14,7 @@ COPY knowledge_base ./knowledge_base
 COPY examples ./examples
 COPY eval ./eval
 
-RUN uv pip install --system --no-cache .
+RUN uv pip install --system --no-cache -e .
 
 RUN mkdir -p /app/data
 
